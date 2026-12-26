@@ -1,12 +1,12 @@
 import { clearAttempts, countAttempt, createSession, hasAccess, isSignedIn, MIN_PASSWORD_LENGTH, passwordMatches, sessionCookie } from "./auth.js";
 import { probe } from "./check.js";
 import appJs from "./manage.client.js";
-import { lookProblem, MAX_SITES, newSiteId, requestsProblem, siteProblem } from "./config.js";
+import { LEAD_DAYS, lookProblem, MAX_SITES, newSiteId, requestsProblem, siteProblem } from "./config.js";
 import * as pages from "./manage-pages.js";
 import { forward } from "./notify.js";
-import { ensureSchema, loadSettings, saveSettings } from "./store.js";
-import { fromInput, toInput } from "./time.js";
-import { buildChart } from "./view.js";
+import { AREAS, ensureSchema, exportAll, loadForPage, loadSettings, logActivity, removeData, saveSettings } from "./store.js";
+import { dayOf, dayToText, fromInput, textToDay, toInput } from "./time.js";
+import { buildChart, buildSites } from "./view.js";
 import { variableDefaults, variableValues } from "./variables.js";
 
 const MAX_BODY_BYTES = 300 * 1024;
@@ -16,7 +16,7 @@ const LOGO_TYPES = ["image/png", "image/jpeg", "image/webp", "image/svg+xml"];
 const HEADERS = {
   "Content-Type": "text/html; charset=utf-8",
   "Cache-Control": "no-store",
-  "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline' https:; font-src 'self' https: data:; img-src 'self' https: data:; script-src 'self'; connect-src 'self'; frame-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+  "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline' https:; font-src 'self' https: data:; img-src 'self' https: data: blob:; script-src 'self'; connect-src 'self'; frame-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
   "X-Content-Type-Options": "nosniff",
   // "same-origin" keeps the Origin header on form posts, which is checked below.
   "Referrer-Policy": "same-origin",
@@ -35,7 +35,7 @@ function readSite(form) {
   return site;
 }
 
-export async function handleManage(request, env, { access, defaults, themes, renderPreview, onChange }) {
+export async function handleManage(request, env, { access, defaults, themes, renderPreview, serveLogo, onChange }) {
   const url = new URL(request.url);
   const password = env.ADMIN_PASSWORD ?? "";
   const useAccess = Boolean(env.ACCESS_AUD);
@@ -78,6 +78,7 @@ export async function handleManage(request, env, { access, defaults, themes, ren
   }
 
   if (section === "app.js") return new Response(appJs, { headers: { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } });
+  if (section === "logo") return serveLogo();
   if (section === "preview") {
     const changes = isPost ? readLook(form) : {};
     // Half-typed values are left out, so the view never breaks while editing.
@@ -86,9 +87,15 @@ export async function handleManage(request, env, { access, defaults, themes, ren
   }
 
   const settings = await loadSettings(db, defaults);
-  const { waiting } = await db.prepare("SELECT COUNT(*) AS waiting FROM requests WHERE done = 0").first();
-  const ctx = { waiting, settings, account: useAccess ? await accessEmail(access) : null, message: url.searchParams.get("message") };
-  const route = { db, now, isPost, form, settings, ctx, id, action, subId, subAction, themes };
+  const [open, recent] = await db.batch([
+    db.prepare("SELECT COUNT(*) AS waiting FROM requests WHERE done = 0"),
+    db.prepare("SELECT at, who, what FROM activity ORDER BY id DESC LIMIT 50"),
+  ]);
+  const { waiting } = open.results[0];
+  const account = useAccess ? await accessEmail(access) : null;
+  const ctx = { origin: url.origin, waiting, activity: recent.results, now, settings, account, message: url.searchParams.get("message") };
+  const log = (what) => logActivity(db, now, account ?? "", what);
+  const route = { log, db, now, isPost, form, settings, ctx, id, action, subId, subAction, themes };
   const save = async (changes) => {
     await saveSettings(db, { ...settings, ...changes });
   };
@@ -99,7 +106,8 @@ export async function handleManage(request, env, { access, defaults, themes, ren
   else if (section === "look" && !id) response = await look(route, save);
   else if (section === "incidents") response = await incidents(route);
   else if (section === "maintenance") response = await maintenance(route);
-  else if (section === "requests") response = await requests({ ...route, env }, save);
+  else if (section === "data") response = await data({ ...route, defaults, url });
+  else if (section === "requests") response = await requests({ ...route, env, url }, save);
   if (isPost) onChange();
   return response ?? send(pages.notFoundPage(ctx), 404);
 }
@@ -120,7 +128,7 @@ async function showSites({ db, ctx }) {
   return send(pages.sitesPage(ctx, states, charts));
 }
 
-async function sites({ settings, ctx, isPost, form, id, action }, save) {
+async function sites({ log, settings, ctx, isPost, form, id, action }, save) {
   const list = settings.sites;
   const isNew = id === "new" && !list.some((s) => s.id === "new");
   const index = list.findIndex((s) => s.id === id);
@@ -130,6 +138,7 @@ async function sites({ settings, ctx, isPost, form, id, action }, save) {
 
   if (action === "remove" && !isNew) {
     await save({ sites: list.filter((s) => s.id !== id) });
+    await log(`Removed the site ${list[index].name}`);
     return redirect("/manage", "removed");
   }
   if (action === "move" && !isNew) {
@@ -138,6 +147,7 @@ async function sites({ settings, ctx, isPost, form, id, action }, save) {
       const moved = [...list];
       [moved[index], moved[to]] = [moved[to], moved[index]];
       await save({ sites: moved });
+      await log(`Moved ${list[index].name}`);
     }
     return redirect("/manage");
   }
@@ -150,6 +160,7 @@ async function sites({ settings, ctx, isPost, form, id, action }, save) {
   if (problem) return send(pages.sitePage({ ...ctx, problem }, { ...site, expect: text(form, "expect") }, options), 400);
   if (text(form, "action") === "test") return send(pages.sitePage(ctx, site, { ...options, result: await probe(site) }));
   await save({ sites: isNew ? [...list, site] : list.with(index, site) });
+  await log(isNew ? `Added the site ${site.name}` : `Edited the site ${site.name}`);
   return redirect("/manage", "saved");
 }
 
@@ -169,7 +180,7 @@ function readLook(form) {
   };
 }
 
-async function look({ db, now, settings, ctx, isPost, form, themes }, save) {
+async function look({ log, db, now, settings, ctx, isPost, form, themes }, save) {
   const list = Object.entries(themes).map(([id, { source, about }]) => ({ id, about, colors: variableDefaults(source), values: variableValues(source) }));
   if (!isPost) return send(pages.lookPage(ctx, settings, list));
 
@@ -191,22 +202,72 @@ async function look({ db, now, settings, ctx, isPost, form, themes }, save) {
     await db.prepare("DELETE FROM assets WHERE name = 'logo'").run();
   }
   await save(values);
+  const labels = { title: "name", description: "description", theme: "theme", timezone: "time zone", accent: "color", home: "website link", footer: "footer text", poweredBy: "footer links", manageLink: "footer links", css: "custom CSS", logo: "logo" };
+  const changed = [...new Set(Object.keys(values).filter((key) => values[key] !== settings[key]).map((key) => labels[key]))];
+  if (changed.length) await log(`Changed the ${changed.join(", ")}`);
   return redirect("/manage/look", "saved");
 }
 
-async function requests({ db, env, settings, ctx, isPost, form, id, action }, save) {
+async function data({ log, db, now, settings, ctx, isPost, form, id, action, defaults, url }) {
+  if (action) return null;
+  if (id === "export" && !isPost) {
+    const name = `uplight-${dayToText(dayOf(now, settings.timezone))}.json`;
+    return new Response(JSON.stringify({ exportedAt: new Date(now).toISOString(), settings, ...(await exportAll(db)) }, null, 2), {
+      headers: { "Content-Type": "application/json", "Content-Disposition": `attachment; filename="${name}"`, "Cache-Control": "no-store" },
+    });
+  }
+  if (id) return null;
+
+  const today = dayOf(now, settings.timezone);
+  const show = async (values, problem) => {
+    const counts = await db.prepare("SELECT (SELECT COUNT(*) FROM days) AS days, (SELECT COUNT(*) FROM incidents) AS incidents, (SELECT COUNT(*) FROM requests) AS requests").first();
+    const sites = buildSites(settings, await loadForPage(db, now, defaults), now);
+    const removed = Number(url.searchParams.get("days") ?? 0);
+    return send(pages.dataPage({ ...ctx, problem }, { sites, counts, values, today: dayToText(today), removed }), problem ? 400 : 200);
+  };
+  if (!isPost) return show({ site: "", from: dayToText(today), to: dayToText(today), incidents: true });
+
+  const values = { site: text(form, "site"), from: text(form, "from"), to: text(form, "to"), incidents: form.has("incidents") };
+  const from = textToDay(values.from);
+  const to = textToDay(values.to);
+  const problem =
+    values.site !== "*" && !settings.sites.some((s) => s.id === values.site) ? "Choose a site."
+    : Number.isNaN(from) || Number.isNaN(to) ? "Enter both dates."
+    : to < from ? "The last day must be on or after the first."
+    : to > today ? "The last day can't be in the future."
+    : !form.has("sure") ? "Tick the box to confirm. Removed data can't be brought back."
+    : null;
+  if (problem) return show(values, problem);
+  const count = await removeData(db, {
+    siteIds: values.site === "*" ? settings.sites.map((s) => s.id) : [values.site],
+    from, to, today, incidents: values.incidents,
+    incidentsFrom: fromInput(`${values.from}T00:00`, settings.timezone),
+    incidentsTo: fromInput(`${dayToText(to + 1)}T00:00`, settings.timezone),
+  });
+  const which = values.site === "*" ? "all sites" : settings.sites.find((s) => s.id === values.site).name;
+  await log(`Removed data for ${which}, ${values.from === values.to ? values.from : `${values.from} to ${values.to}`}`);
+  return new Response(null, { status: 303, headers: { Location: `/manage/data?days=${count}`, "Cache-Control": "no-store" } });
+}
+
+async function requests({ log, db, now, url, env, settings, ctx, isPost, form, id, action }, save) {
   if (action) return null;
   if (!id) {
     if (isPost) return null;
-    const { results } = await db.prepare("SELECT * FROM requests ORDER BY done, id DESC LIMIT 100").all();
-    return send(pages.requestsPage(ctx, results));
+    const area = Object.hasOwn(AREAS, url.searchParams.get("in") ?? "") ? url.searchParams.get("in") : "inbox";
+    const [items, counts] = await db.batch([
+      db.prepare("SELECT * FROM requests WHERE done = ? ORDER BY id DESC LIMIT 100").bind(AREAS[area]),
+      db.prepare("SELECT done, COUNT(*) AS n FROM requests GROUP BY done"),
+    ]);
+    const count = (name) => counts.results.find((row) => row.done === AREAS[name])?.n ?? 0;
+    return send(pages.requestsPage(ctx, items.results, area, Object.fromEntries(Object.keys(AREAS).map((name) => [name, count(name)]))));
   }
   if (id === "settings") {
     if (!isPost) return send(pages.requestSettingsPage(ctx, settings.requests));
-    const values = { open: form.has("open"), emailTo: text(form, "emailTo"), emailFrom: text(form, "emailFrom"), webhook: text(form, "webhook") };
+    const values = { open: form.has("open"), emailTo: text(form, "emailTo"), emailFrom: text(form, "emailFrom"), webhook: text(form, "webhook"), keepDays: Object.fromEntries(Object.keys(AREAS).map((area) => [area, Number(text(form, `keep-${area}`))])) };
     const problem = requestsProblem(values);
     if (problem) return send(pages.requestSettingsPage({ ...ctx, problem }, values), 400);
     await save({ requests: values });
+    await log("Changed the request form or forwarding");
     if (text(form, "action") !== "test") return redirect("/manage/requests/settings", "saved");
     const saved = { ...ctx, settings: { ...settings, requests: values } };
     if (!values.emailTo && !values.webhook) return send(pages.requestSettingsPage({ ...saved, problem: "Saved. Add an email or a webhook to send a test." }, values), 400);
@@ -217,13 +278,19 @@ async function requests({ db, env, settings, ctx, isPost, form, id, action }, sa
   }
   if (!isPost) return null;
   const choice = text(form, "action");
-  if (choice === "remove") await db.prepare("DELETE FROM requests WHERE id = ?").bind(id).run();
-  else if (choice === "done" || choice === "reopen") await db.prepare("UPDATE requests SET done = ? WHERE id = ?").bind(choice === "done" ? 1 : 0, id).run();
-  else return null;
-  return redirect("/manage/requests", { remove: "removed", done: "done", reopen: "reopened" }[choice]);
+  const from = text(form, "from");
+  const back = Object.hasOwn(AREAS, from) && from !== "inbox" ? `/manage/requests?in=${from}&` : "/manage/requests?";
+  if (choice === "remove") {
+    await db.prepare("DELETE FROM requests WHERE id = ?").bind(id).run();
+    await log("Deleted a request");
+  } else if (Object.hasOwn(AREAS, choice)) {
+    await db.prepare("UPDATE requests SET done = ?, moved_at = ? WHERE id = ?").bind(AREAS[choice], now, id).run();
+    await log(`Moved a request to ${choice[0].toUpperCase() + choice.slice(1)}`);
+  } else return null;
+  return new Response(null, { status: 303, headers: { Location: `${back}message=${choice === "remove" ? "removed" : `to-${choice}`}`, "Cache-Control": "no-store" } });
 }
 
-async function incidents({ db, now, settings, ctx, isPost, form, id, action, subId, subAction }) {
+async function incidents({ log, db, now, settings, ctx, isPost, form, id, action, subId, subAction }) {
   if (!id) {
     if (isPost) return null;
     const { results } = await db.prepare("SELECT * FROM incidents ORDER BY id DESC LIMIT 100").all();
@@ -232,6 +299,7 @@ async function incidents({ db, now, settings, ctx, isPost, form, id, action, sub
   const incident = await db.prepare("SELECT * FROM incidents WHERE id = ?").bind(id).first();
   if (!incident) return null;
   const path = `/manage/incidents/${incident.id}`;
+  const where = settings.sites.find((s) => s.id === incident.site_id)?.name ?? incident.site_id;
   const show = async (problem, draft) => {
     const { results } = await db.prepare("SELECT * FROM updates WHERE incident_id = ? ORDER BY id DESC").bind(incident.id).all();
     return send(pages.incidentPage({ ...ctx, problem }, incident, results, draft), problem ? 400 : 200);
@@ -243,16 +311,19 @@ async function incidents({ db, now, settings, ctx, isPost, form, id, action, sub
       db.prepare("DELETE FROM updates WHERE incident_id = ?").bind(incident.id),
       db.prepare("DELETE FROM incidents WHERE id = ?").bind(incident.id),
     ]);
+    await log(`Removed an incident for ${where}`);
     return redirect("/manage/incidents", "removed");
   }
   if (action === "updates" && subAction === "remove") {
     await db.prepare("DELETE FROM updates WHERE id = ? AND incident_id = ?").bind(subId, incident.id).run();
+    await log(`Removed an update for ${where}`);
     return redirect(path, "removed");
   }
   if (action === "updates" && !subId) {
     const message = text(form, "message");
     if (!message || message.length > 1000) return show("Write an update of up to 1,000 characters.", { message });
     await db.prepare("INSERT INTO updates (incident_id, posted_at, message) VALUES (?, ?, ?)").bind(incident.id, now, message).run();
+    await log(`Posted an update for ${where}`);
     return redirect(path, "posted");
   }
   if (action) return null;
@@ -268,10 +339,11 @@ async function incidents({ db, now, settings, ctx, isPost, form, id, action, sub
   // Leaves ended_at alone while ongoing, in case a check closes it meanwhile.
   await db.prepare("UPDATE incidents SET reason = ?, started_at = ?, ended_at = COALESCE(?, ended_at) WHERE id = ?")
     .bind(draft.reason, started, ended, incident.id).run();
+  await log(`Edited an incident for ${where}`);
   return redirect(path, "saved");
 }
 
-async function maintenance({ db, now, settings, ctx, isPost, form, id, action }) {
+async function maintenance({ log, db, now, settings, ctx, isPost, form, id, action }) {
   const tz = settings.timezone;
   if (!id) {
     if (isPost) return null;
@@ -285,16 +357,18 @@ async function maintenance({ db, now, settings, ctx, isPost, form, id, action })
   if (!isPost) {
     if (action) return null;
     const values = isNew
-      ? { sites: [] }
-      : { title: item.title, details: item.details, starts: toInput(item.starts_at, tz), ends: toInput(item.ends_at, tz), sites: JSON.parse(item.site_ids) };
+      ? { sites: [], lead: 7 }
+      : { title: item.title, details: item.details, starts: toInput(item.starts_at, tz), ends: toInput(item.ends_at, tz), sites: JSON.parse(item.site_ids), lead: item.lead_days };
     return send(pages.maintenanceForm(ctx, values, item?.id));
   }
   if (action === "remove" && item) {
     await db.prepare("DELETE FROM maintenance WHERE id = ?").bind(item.id).run();
+    await log(`Removed the maintenance "${item.title}"`);
     return redirect("/manage/maintenance", "removed");
   }
   if (action === "end" && item) {
     await db.prepare("UPDATE maintenance SET ends_at = ?1 WHERE id = ?2 AND starts_at <= ?1 AND ends_at > ?1").bind(now, item.id).run();
+    await log(`Ended the maintenance "${item.title}" early`);
     return redirect("/manage/maintenance", "ended");
   }
   if (action) return null;
@@ -303,6 +377,7 @@ async function maintenance({ db, now, settings, ctx, isPost, form, id, action })
   const values = {
     title: text(form, "title"), details: text(form, "details"), starts: text(form, "starts"), ends: text(form, "ends"),
     sites: form.getAll("sites").filter((s) => known.has(s)),
+    lead: Number(text(form, "lead")),
   };
   const starts = fromInput(values.starts, tz);
   const ends = fromInput(values.ends, tz);
@@ -311,10 +386,12 @@ async function maintenance({ db, now, settings, ctx, isPost, form, id, action })
     : values.details.length > 1000 ? "Keep the details under 1,000 characters."
     : Number.isNaN(starts) || Number.isNaN(ends) ? "Enter a valid start and end."
     : ends <= starts ? "The end must come after the start."
+    : !LEAD_DAYS.includes(values.lead) ? "Choose when the banner appears."
     : null;
   if (problem) return send(pages.maintenanceForm({ ...ctx, problem }, values, item?.id), 400);
-  const row = [values.title, values.details, starts, ends, JSON.stringify(values.sites)];
-  if (isNew) await db.prepare("INSERT INTO maintenance (title, details, starts_at, ends_at, site_ids) VALUES (?, ?, ?, ?, ?)").bind(...row).run();
-  else await db.prepare("UPDATE maintenance SET title = ?, details = ?, starts_at = ?, ends_at = ?, site_ids = ? WHERE id = ?").bind(...row, item.id).run();
+  const row = [values.title, values.details, starts, ends, JSON.stringify(values.sites), values.lead];
+  if (isNew) await db.prepare("INSERT INTO maintenance (title, details, starts_at, ends_at, site_ids, lead_days) VALUES (?, ?, ?, ?, ?, ?)").bind(...row).run();
+  else await db.prepare("UPDATE maintenance SET title = ?, details = ?, starts_at = ?, ends_at = ?, site_ids = ?, lead_days = ? WHERE id = ?").bind(...row, item.id).run();
+  await log(`${isNew ? "Scheduled" : "Edited"} the maintenance "${values.title}"`);
   return redirect("/manage/maintenance", "saved");
 }

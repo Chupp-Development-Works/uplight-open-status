@@ -19,6 +19,8 @@
     --down: #b3303a;
     --none: #cdd4cc;
     --on-status: #ffffff;
+    --notice: #ffd63d;
+    --on-notice: #1d1700;
     --font: "Uplight Sans", system-ui, sans-serif;
     --heading-font: "Uplight Serif", Georgia, serif;
     --radius: 4px;
@@ -58,7 +60,7 @@
 <header class="wrap top"><h1>{{>brand}}</h1><p class="soft">{{description}}</p></header>
 <main class="wrap">
   <p class="headline">{{headline}}</p>
-  <p class="soft checked">{{#updated}}Checked {{updated}}{{/updated}}{{^updated}}{{description}}{{/updated}}</p>
+  <p class="soft checked">{{#updated}}Checked {{>checked}}{{/updated}}{{^updated}}{{description}}{{/updated}}</p>
   <div class="columns">
     <section>
       {{>maintenance}}
@@ -70,7 +72,7 @@
       {{#sites}}
       <div class="site">
         <div class="row"><span class="name">{{>siteName}}</span>{{>state}}</div>
-        <p class="soft">{{uptime}} uptime over {{period}}</p>
+        <p class="soft">{{summary}}</p>
         {{>chart}}
         {{>days}}
       </div>

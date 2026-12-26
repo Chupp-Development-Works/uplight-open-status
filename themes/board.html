@@ -20,6 +20,8 @@
     --down: #ff7878;
     --none: #3a465c;
     --on-status: #080c12;
+    --notice: #ffd63d;
+    --on-notice: #1d1700;
     --font: "Uplight Sans", system-ui, sans-serif;
     --heading-font: "Uplight Sans", system-ui, sans-serif;
     --radius: 10px;
@@ -43,7 +45,7 @@
 </style>
 </head>
 <body class="{{status}} {{size}}">
-<header class="top"><h1>{{>brand}}</h1><p class="headline">{{headline}}</p><p class="soft checked">{{#updated}}Checked {{updated}}{{/updated}}{{^updated}}{{description}}{{/updated}}</p></header>
+<header class="top"><h1>{{>brand}}</h1><p class="headline">{{headline}}</p><p class="soft checked">{{#updated}}Checked {{>checked}}{{/updated}}{{^updated}}{{description}}{{/updated}}</p></header>
 <div class="notices">{{>maintenance}}</div>
 <main class="tiles">
   {{#sites}}

@@ -17,7 +17,7 @@ export const DEFAULTS = {
   manageLink: true,
   css: "",
   logo: null, // Set by uploading one at /manage.
-  requests: { open: true, emailTo: "", emailFrom: "", webhook: "" },
+  requests: { open: true, emailTo: "", emailFrom: "", webhook: "", keepDays: { inbox: 0, archive: 0, done: 30 } },
 };
 
 export const isEmail = (value) => value.length <= 200 && /^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]+$/.test(value);
@@ -59,13 +59,20 @@ export function lookProblem({ title, description, theme, timezone, accent, home,
   return null;
 }
 
-export function requestsProblem({ emailTo, emailFrom, webhook }) {
+// How long requests stay in an area. 0 keeps them for good.
+export const KEEP_DAYS = [30, 60, 90, 0];
+
+export function requestsProblem({ emailTo, emailFrom, webhook, keepDays = {} }) {
   if (emailTo && !isEmail(emailTo)) return "Check the To address.";
   if (emailFrom && !isEmail(emailFrom)) return "Check the From address.";
   if (Boolean(emailTo) !== Boolean(emailFrom)) return "Email needs both a To and a From address.";
+  if (!Object.values(keepDays).every((days) => KEEP_DAYS.includes(days))) return "Choose how long to keep requests in each area.";
   if (webhook && !isHttpUrl(webhook)) return "The webhook must start with https:// or http://.";
   return null;
 }
+
+// How many days ahead a maintenance banner can appear on other websites.
+export const LEAD_DAYS = [0, 1, 3, 7, 14, 30];
 
 // Runs when the Worker loads, so a bad config fails the deploy, not the page.
 export function validateConfig(config, themes) {

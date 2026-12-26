@@ -8,9 +8,9 @@ import { DAY_MS } from "../src/store.js";
 import { renderStatus, textOn } from "../src/render.js";
 import { compile } from "../src/template.js";
 import { VARIABLES, variableDefaults, variableValues } from "../src/variables.js";
-import { duration, formatRange, fromInput, toInput } from "../src/time.js";
+import { dayOf, dayToText, duration, formatRange, fromInput, textToDay, toInput } from "../src/time.js";
 import { html } from "../src/html.js";
-import { buildChart, buildView, percent } from "../src/view.js";
+import { buildChart, buildDay, buildFeed, buildView, percent } from "../src/view.js";
 
 const OK = { ok: true, ms: 20 };
 const BAD = { ok: false, ms: null, reason: "Timed out" };
@@ -127,7 +127,7 @@ test("text colors in every theme are readable", () => {
     const dark = { ...light };
     for (const [, name, value] of (source.split("prefers-color-scheme")[1]?.split("</style>")[0] ?? "").matchAll(/(--[\w-]+): ([^;]+);/g)) dark[name] = value;
     for (const v of [light, dark]) {
-      const pairs = [["--ink", "--bg"], ["--ink", "--card"], ["--soft", "--bg"], ["--soft", "--card"], ["--up", "--bg"], ["--down", "--bg"], ["--partial", "--bg"], ["--on-accent", "--accent"], ["--on-status", "--up"], ["--on-status", "--down"], ["--on-status", "--partial"], ["--on-status", "--soft"]];
+      const pairs = [["--ink", "--bg"], ["--ink", "--card"], ["--soft", "--bg"], ["--soft", "--card"], ["--up", "--bg"], ["--down", "--bg"], ["--partial", "--bg"], ["--on-accent", "--accent"], ["--on-status", "--up"], ["--on-status", "--down"], ["--on-status", "--partial"], ["--on-status", "--soft"], ["--on-notice", "--notice"]];
       for (const [a, b] of pairs) assert.ok(contrast(v[a], v[b]) >= 4.5, `${file} ${v === dark ? "dark" : "light"} ${a} on ${b}: ${contrast(v[a], v[b]).toFixed(2)}`);
     }
   }
@@ -147,6 +147,7 @@ test("branding and forwarding are checked", () => {
   assert.throws(check({ accent: "red" }), /brand color/);
   assert.throws(check({ home: "javascript:alert(1)" }), /website/);
   assert.equal(requestsProblem({ emailTo: "", emailFrom: "", webhook: "" }), null);
+  assert.match(requestsProblem({ emailTo: "", emailFrom: "", webhook: "", keepDays: { done: 1 } }), /how long/);
   assert.match(requestsProblem({ emailTo: "a@b.co", emailFrom: "", webhook: "" }), /both/);
   assert.match(requestsProblem({ emailTo: "a@b.co\nBcc: x@y.z", emailFrom: "c@d.co", webhook: "" }), /To address/);
 });
@@ -228,4 +229,44 @@ test("the variables table offers both light and dark colors", () => {
   const values = variableValues(readFileSync("themes/standard.html", "utf8"));
   assert.match(values["--bg"], /^light-dark\(#\w{6}, #\w{6}\)$/);
   assert.equal(values["--radius"], "12px");
+});
+
+test("days follow the page's time zone", () => {
+  const lateEvening = Date.UTC(2026, 11, 27, 4); // 10 PM on the 26th in Chicago
+  assert.equal(dayToText(dayOf(lateEvening, "America/Chicago")), "2026-12-26");
+  assert.equal(dayToText(dayOf(lateEvening, "UTC")), "2026-12-27");
+  assert.equal(textToDay("2026-12-26"), dayOf(NOW, "UTC"));
+  assert.ok(Number.isNaN(textToDay("yesterday")));
+});
+
+test("removed days are marked, not counted, and stay marked", () => {
+  const today = dayOf(NOW, "UTC");
+  const days = new Map([[today, { a: [100, 0] }], [today - 1, { a: [0, 0, 1] }], [today - 2, { a: [100, 50] }]]);
+  const [s] = view([site("a")], { days }).sites;
+  assert.deepEqual(s.days.slice(-3).map((d) => d.status), ["down", "removed", "up"]);
+  assert.match(s.days.at(-2).label, /Dec 25, 2026: data removed/);
+  assert.equal(s.uptime, "75%");
+  assert.equal(s.removedNote, "Data removed from 1 day");
+  const { today: next } = applyResults({ sites: {}, today: { a: [0, 0, 1] } }, { a: OK }, [], 1);
+  assert.deepEqual(next.a, [1, 0, 1]);
+});
+
+test("a day page shows what happened, only within the history", () => {
+  const today = dayOf(NOW, "UTC");
+  const data = { checkedAt: NOW, sites: {}, days: new Map([[today, { a: [100, 2] }]]), updates: [], maintenance: [], incidents: [{ id: 1, site_id: "a", reason: "HTTP 530", started_at: NOW - 60_000, ended_at: NOW }] };
+  const day = buildDay(settings, data, today, NOW);
+  assert.equal(day.day, "Saturday, December 26, 2026");
+  assert.equal(day.sites[0].summary, "98% uptime");
+  assert.match(day.incidents[0].reason, /couldn't be reached/);
+  assert.equal(day.later, "");
+  for (const bad of [today - 90, today + 1, NaN]) assert.equal(buildDay(settings, data, bad, NOW), null);
+});
+
+test("the public feed names affected sites and gives away no addresses", () => {
+  const data = { checkedAt: NOW, sites: { a: { status: "up" } }, maintenance: [{ id: 3, title: "Upgrade", details: "", starts_at: NOW - 1, ends_at: NOW + 1, lead_days: 30, site_ids: '["a","gone"]' }] };
+  const feed = buildFeed(settings, data, NOW, "https://status.example.com/");
+  assert.deepEqual(feed.maintenance[0].sites, [{ id: "a", name: "a" }]);
+  assert.equal(feed.maintenance[0].active, true);
+  assert.equal(feed.maintenance[0].bannerFrom, new Date(NOW - 1 - 30 * DAY_MS).toISOString());
+  assert.doesNotMatch(JSON.stringify(feed), /example\.com\/"[^}]*"url"|"url":"https:\/\/example\.com/);
 });

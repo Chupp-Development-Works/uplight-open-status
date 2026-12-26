@@ -52,6 +52,12 @@ export function fromInput(value, timezone) {
   return asUtc - offsetAt(guess, timezone);
 }
 
+// Days run midnight to midnight in the page's own time zone. A day is stored as
+// the number of days since 1970-01-01.
+export const dayOf = (ms, timezone) => Math.floor(Date.parse(`${toInput(ms, timezone)}Z`) / 86_400_000);
+export const dayToText = (day) => new Date(day * 86_400_000).toISOString().slice(0, 10);
+export const textToDay = (text) => (/^\d{4}-\d\d-\d\d$/.test(text) ? Date.parse(`${text}T00:00Z`) / 86_400_000 : NaN);
+
 export function duration(ms) {
   const minutes = Math.max(1, Math.round(ms / 60_000));
   const d = Math.floor(minutes / 1440);

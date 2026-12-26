@@ -16,9 +16,11 @@ It runs as a single Cloudflare Worker with a D1 database and fits in Cloudflare'
 - [Install](#install)
 - [Set up sign-in](#set-up-sign-in)
 - [Manage your page](#manage-your-page)
+- [What visitors see](#what-visitors-see)
 - [Themes](#themes)
 - [Branding and custom CSS](#branding-and-custom-css)
 - [Request form](#request-form)
+- [Maintenance banner on your own websites](#maintenance-banner-on-your-own-websites)
 - [Set it up from a file instead](#set-it-up-from-a-file-instead)
 - [Make a theme](#make-a-theme)
 - [Use your own domain](#use-your-own-domain)
@@ -108,7 +110,7 @@ Never put the password in `wrangler.jsonc` or anywhere else in the repository.
 
 ## Manage your page
 
-Open `/manage` on your status page's address and sign in. The live view beside the editor shows the real page, in desktop or phone size.
+Open `/manage` on your status page's address and sign in. **Live view** slides out from the side and shows the real page, in desktop or phone size.
 
 | Tab | What you can do |
 | --- | --- |
@@ -116,9 +118,23 @@ Open `/manage` on your status page's address and sign in. The live view beside t
 | Incidents | Post updates for visitors, correct the details, or remove a false alarm. |
 | Maintenance | Announce planned work. The sites you pick aren't checked during that time, so it doesn't count as downtime. |
 | Requests | Read what visitors send, and choose where it's forwarded. |
+| Data | See what's stored, download all of it, or remove some of it. |
 | Look | Change the theme, branding, time zone and CSS. The live view updates as you type, before you save. |
 
+The bell shows the last 50 changes made in the manager, with who made them if you use Cloudflare login.
+
 Changes reach visitors within a minute. You don't need to deploy again.
+
+### Removing data
+
+On the **Data** tab you can remove days of history for one site or all of them, along with their incidents. Those days stay on the status page as empty outlines marked "data removed" and stop counting toward uptime. A status page is only useful if people can trust it, so there's no setting to hide that mark.
+
+## What visitors see
+
+- The page updates itself every 30 seconds, without reloading.
+- Pointing at a day, or tapping it on a phone, shows the date, the uptime and what went wrong. Selecting it opens a page for that day, which you can link to.
+- Times appear in the visitor's own time zone. Pointing at one shows it in yours.
+- The browser tab's icon turns amber or red during an outage. If you've added a logo, it gets a red dot instead.
 
 ## Themes
 
@@ -182,13 +198,13 @@ For a color, `light-dark(a, b)` sets one value for light mode and one for dark:
 
 ## Request form
 
-The **Submit a request** button opens a form where visitors can report a problem. Every request is saved on the **Requests** tab. To send them somewhere as well, open **Form and forwarding** there. You can also turn the form off.
+The **Submit a request** button opens a form where visitors can report a problem. Every request is saved on the **Requests** tab. To send them somewhere as well, open **Settings** there. You can also turn the form off.
 
 **By email.** This uses Cloudflare's email service, which is free for sending to your own verified addresses.
 
 1. In the Cloudflare dashboard, set up email for a domain you own.
 2. Add your address as a destination address, and confirm it from the email you receive.
-3. In **Form and forwarding**, enter that address under **To**, and an address on your domain under **From**.
+3. In **Settings**, enter that address under **To**, and an address on your domain under **From**.
 4. Select **Save and send a test**.
 
 **By webhook.** Paste an address from Discord, Slack, Zapier, Make, n8n or your own Worker. Each request arrives as JSON:
@@ -201,7 +217,27 @@ The **Submit a request** button opens a form where visitors can report a problem
 }
 ```
 
+Requests arrive in the **Inbox**, and you can move them to **Archive** or **Done**. Each area can delete its requests after 30, 60 or 90 days, or never. At first, Done deletes after 30 days and the others never do. Change this under **Settings**.
+
 Spam is limited by a hidden field that only bots fill in, a minimum time to complete the form, five requests per visitor every 15 minutes, and 200 a day in total.
+
+## Maintenance banner on your own websites
+
+Add one line to a website's HTML, and a yellow banner appears at the top of it for maintenance that includes that site:
+
+```html
+<script src="https://status.example.com/banner.js" data-sites="website" defer></script>
+```
+
+- `data-sites` is the site's id, or several separated by commas. The banner never shows for maintenance on other sites. The **Maintenance** tab writes the line for you.
+- You choose how early the banner appears when you schedule the maintenance: when it starts, or 1 day to 1 month before. It goes away when the maintenance ends.
+- Times are in the visitor's time zone. Visitors can close the banner, and it comes back when the maintenance starts or its times change.
+- To change its colors, set `--uplight-banner` and `--uplight-banner-text` in the website's CSS.
+- If the website has a Content Security Policy, allow your status page's address in `script-src` and `connect-src`.
+
+For anything else, `/status.json` has the current status and maintenance, and any website or app can read it.
+
+Each visitor to those websites makes a request to your Worker, which counts toward the free plan's 100,000 a day.
 
 ## Set it up from a file instead
 
@@ -236,15 +272,15 @@ Copy a file in `themes/`, change it, add it to `themes/index.js`, and deploy. It
 {{>footer}}                    a shared piece
 ```
 
-Shared pieces: `brand`, `maintenance`, `incidents` and `footer` for the page, and `siteName`, `state`, `chart` and `days` inside `sites`. Use `footer` to keep the request button and links.
+Shared pieces: `brand`, `maintenance`, `incidents` and `footer` for the page, and `siteName`, `state`, `chart` and `days` inside `sites`. `checked` shows when the last check ran, in the visitor's time zone. Use `footer` to keep the request button and links.
 
 Put every variable from [the list above](#branding-and-custom-css) in a `<style id="variables">` block, so that branding and custom CSS work in your theme too. `npm test` checks this for you.
 
 **Page:** `title`, `description`, `headline`, `updated`, `historyDays`, `size` (`one`, `few` or `many` sites), `status` (`up`, `partial`, `down`, `maintenance`, `pending` or `delayed`), and `isUp`, `isPartial`, `isDown`, `isMaintenance`, `isPending`, `isDelayed`
 
-**Each of `sites`:** `id`, `name`, `link`, `statusText`, `uptime`, `period` (such as `90 days`), `response`, `days`, `status` (`up`, `down`, `maintenance` or `pending`), and `isUp`, `isDown`, `isMaintenance`, `isPending`
+**Each of `sites`:** `id`, `name`, `link`, `statusText`, `uptime`, `summary` (such as `99.9% uptime over 90 days`), `period` (such as `90 days`), `response`, `days`, `status` (`up`, `down`, `maintenance` or `pending`), and `isUp`, `isDown`, `isMaintenance`, `isPending`
 
-**Each of a site's `days`:** `date`, `label`, `ok` (percent up, for drawing the bar), `status` (`up`, `partial`, `down` or `none`). A day is `down` at 5% downtime or more.
+**Each of a site's `days`:** `date`, `label`, `ok` (percent up, for drawing the bar), `status` (`up`, `partial`, `down`, `removed` or `none`). A day is `down` at 5% downtime or more.
 
 **Each of `incidents`:** `site`, `reason`, `when`, `started`, `ended`, `duration`, `ongoing`, and `updates`, each with `time` and `message`
 
@@ -287,7 +323,6 @@ curl "http://localhost:8787/cdn-cgi/handler/scheduled?cron=*+*+*+*+*"   # run a 
 - **It can't report a Cloudflare outage,** because it would be down too.
 - **Workers on the same domain.** Cloudflare blocks a Worker from fetching another Worker on the same zone unless that Worker uses a Custom Domain.
 - **Public addresses only.** It can't reach sites on a private network.
-- **Days run midnight to midnight UTC** in the history bars, whatever time zone you choose.
 - **No alerts yet.** Uplight shows outages but doesn't message you about them.
 
 ## License

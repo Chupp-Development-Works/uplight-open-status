@@ -1,32 +1,51 @@
+import { dayToText } from "./time.js";
+
 export const HISTORY_DAYS = 90;
 export const DAY_MS = 86_400_000;
-const INCIDENTS_SHOWN = 20;
+const INCIDENTS_LOADED = 200;
 
 let schemaReady;
 
 // Creating tables here means there is no migration step to run or forget.
 export function ensureSchema(db) {
-  schemaReady ??= db
-    .batch([
-      db.prepare("CREATE TABLE IF NOT EXISTS state (id INTEGER PRIMARY KEY, checked_at INTEGER NOT NULL, sites TEXT NOT NULL)"),
-      db.prepare("CREATE TABLE IF NOT EXISTS days (day INTEGER PRIMARY KEY, sites TEXT NOT NULL)"),
-      db.prepare("CREATE TABLE IF NOT EXISTS incidents (id INTEGER PRIMARY KEY, site_id TEXT NOT NULL, reason TEXT NOT NULL, started_at INTEGER NOT NULL, ended_at INTEGER)"),
-      db.prepare("CREATE TABLE IF NOT EXISTS updates (id INTEGER PRIMARY KEY, incident_id INTEGER NOT NULL, posted_at INTEGER NOT NULL, message TEXT NOT NULL)"),
-      db.prepare("CREATE TABLE IF NOT EXISTS maintenance (id INTEGER PRIMARY KEY, title TEXT NOT NULL, details TEXT NOT NULL, starts_at INTEGER NOT NULL, ends_at INTEGER NOT NULL, site_ids TEXT NOT NULL)"),
-      db.prepare("CREATE TABLE IF NOT EXISTS settings (id INTEGER PRIMARY KEY, data TEXT NOT NULL)"),
-      db.prepare("CREATE TABLE IF NOT EXISTS requests (id INTEGER PRIMARY KEY, created_at INTEGER NOT NULL, about TEXT NOT NULL, email TEXT NOT NULL, message TEXT NOT NULL, done INTEGER NOT NULL, problem TEXT NOT NULL)"),
-      db.prepare("CREATE TABLE IF NOT EXISTS assets (name TEXT PRIMARY KEY, type TEXT NOT NULL, data TEXT NOT NULL) WITHOUT ROWID"),
-      db.prepare("CREATE TABLE IF NOT EXISTS logins (ip TEXT PRIMARY KEY, attempts INTEGER NOT NULL, since INTEGER NOT NULL) WITHOUT ROWID"),
-    ])
-    .catch((error) => {
-      schemaReady = undefined; // Let the next request try again.
-      throw error;
-    });
+  schemaReady ??= createTables(db).catch((error) => {
+    schemaReady = undefined; // Let the next request try again.
+    throw error;
+  });
   return schemaReady;
 }
 
-const readSettings = (result, defaults) =>
-  result.results[0] ? { ...defaults, ...JSON.parse(result.results[0].data) } : defaults;
+async function createTables(db) {
+  const results = await db.batch([
+    db.prepare("CREATE TABLE IF NOT EXISTS state (id INTEGER PRIMARY KEY, checked_at INTEGER NOT NULL, sites TEXT NOT NULL)"),
+    db.prepare("CREATE TABLE IF NOT EXISTS days (day INTEGER PRIMARY KEY, sites TEXT NOT NULL)"),
+    db.prepare("CREATE TABLE IF NOT EXISTS incidents (id INTEGER PRIMARY KEY, site_id TEXT NOT NULL, reason TEXT NOT NULL, started_at INTEGER NOT NULL, ended_at INTEGER)"),
+    db.prepare("CREATE TABLE IF NOT EXISTS updates (id INTEGER PRIMARY KEY, incident_id INTEGER NOT NULL, posted_at INTEGER NOT NULL, message TEXT NOT NULL)"),
+    db.prepare("CREATE TABLE IF NOT EXISTS maintenance (id INTEGER PRIMARY KEY, title TEXT NOT NULL, details TEXT NOT NULL, starts_at INTEGER NOT NULL, ends_at INTEGER NOT NULL, site_ids TEXT NOT NULL, lead_days INTEGER NOT NULL DEFAULT 7)"),
+    db.prepare("CREATE TABLE IF NOT EXISTS settings (id INTEGER PRIMARY KEY, data TEXT NOT NULL)"),
+    db.prepare("CREATE TABLE IF NOT EXISTS requests (id INTEGER PRIMARY KEY, created_at INTEGER NOT NULL, about TEXT NOT NULL, email TEXT NOT NULL, message TEXT NOT NULL, done INTEGER NOT NULL, problem TEXT NOT NULL, moved_at INTEGER NOT NULL DEFAULT 0)"),
+    db.prepare("CREATE TABLE IF NOT EXISTS assets (name TEXT PRIMARY KEY, type TEXT NOT NULL, data TEXT NOT NULL) WITHOUT ROWID"),
+    db.prepare("CREATE TABLE IF NOT EXISTS activity (id INTEGER PRIMARY KEY, at INTEGER NOT NULL, who TEXT NOT NULL, what TEXT NOT NULL)"),
+    db.prepare("CREATE TABLE IF NOT EXISTS logins (ip TEXT PRIMARY KEY, attempts INTEGER NOT NULL, since INTEGER NOT NULL) WITHOUT ROWID"),
+    db.prepare("SELECT name FROM pragma_table_info('requests') UNION SELECT name FROM pragma_table_info('maintenance')"),
+  ]);
+  const has = (column) => results.at(-1).results.some((row) => row.name === column);
+  // Columns added after the first release, for installs that predate them.
+  if (!has("lead_days")) await db.prepare("ALTER TABLE maintenance ADD COLUMN lead_days INTEGER NOT NULL DEFAULT 7").run();
+  if (!has("moved_at")) {
+    await db.batch([
+      db.prepare("ALTER TABLE requests ADD COLUMN moved_at INTEGER NOT NULL DEFAULT 0"),
+      db.prepare("UPDATE requests SET moved_at = ? WHERE done = 1").bind(Date.now()),
+    ]);
+  }
+}
+
+const readSettings = (result, defaults) => {
+  if (!result.results[0]) return defaults;
+  const saved = JSON.parse(result.results[0].data);
+  // Options added in a later version get their default.
+  return { ...defaults, ...saved, requests: { ...defaults.requests, ...saved.requests } };
+};
 
 const SETTINGS = "SELECT data FROM settings WHERE id = 1";
 
@@ -39,20 +58,94 @@ export async function saveSettings(db, settings) {
     .bind(JSON.stringify(settings)).run();
 }
 
-export async function loadForCheck(db, day, at, defaults) {
-  const [state, today, settings, maintenance] = await db.batch([
-    db.prepare("SELECT checked_at, sites FROM state WHERE id = 1"),
-    db.prepare("SELECT sites FROM days WHERE day = ?").bind(day),
+export async function loadPlan(db, at, defaults) {
+  const [state, settings, maintenance] = await db.batch([
+    db.prepare("SELECT checked_at FROM state WHERE id = 1"),
     db.prepare(SETTINGS),
     db.prepare("SELECT site_ids FROM maintenance WHERE starts_at <= ?1 AND ends_at > ?1").bind(at),
   ]);
-  const row = state.results[0];
   return {
     settings: readSettings(settings, defaults),
     paused: new Set(maintenance.results.flatMap((m) => JSON.parse(m.site_ids))),
-    checkedAt: row?.checked_at ?? 0,
-    sites: row ? JSON.parse(row.sites) : {},
+    checkedAt: state.results[0]?.checked_at ?? 0,
+  };
+}
+
+// Read after the checks have run, which can take most of a minute, so data
+// removed at /manage in the meantime isn't written back.
+export async function loadCounts(db, day) {
+  const [state, today] = await db.batch([
+    db.prepare("SELECT sites FROM state WHERE id = 1"),
+    db.prepare("SELECT sites FROM days WHERE day = ?").bind(day),
+  ]);
+  return {
+    sites: state.results[0] ? JSON.parse(state.results[0].sites) : {},
     today: today.results[0] ? JSON.parse(today.results[0].sites) : {},
+  };
+}
+
+// Keeps a mark, [0, 0, 1], for every day it empties, so the public page can
+// show that something was there.
+export async function removeData(db, { siteIds, from, to, today, incidentsFrom, incidentsTo, incidents }) {
+  const { results } = await db.prepare("SELECT day, sites FROM days WHERE day BETWEEN ? AND ?").bind(from, to).all();
+  const statements = [];
+  let removed = 0;
+  for (const row of results) {
+    const sites = JSON.parse(row.sites);
+    const hit = siteIds.filter((id) => sites[id]?.[0] > 0);
+    if (!hit.length) continue;
+    for (const id of hit) sites[id] = [0, 0, 1];
+    removed += hit.length;
+    statements.push(db.prepare("UPDATE days SET sites = ? WHERE day = ?").bind(JSON.stringify(sites), row.day));
+  }
+  if (from <= today && to >= today) {
+    const state = await db.prepare("SELECT sites FROM state WHERE id = 1").first();
+    if (state) {
+      const sites = JSON.parse(state.sites);
+      for (const id of siteIds) if (sites[id]) sites[id].recent = [];
+      statements.push(db.prepare("UPDATE state SET sites = ? WHERE id = 1").bind(JSON.stringify(sites)));
+    }
+  }
+  if (incidents) {
+    for (const id of siteIds) {
+      const range = "site_id = ? AND started_at >= ? AND started_at < ?";
+      statements.push(
+        db.prepare(`DELETE FROM updates WHERE incident_id IN (SELECT id FROM incidents WHERE ${range})`).bind(id, incidentsFrom, incidentsTo),
+        db.prepare(`DELETE FROM incidents WHERE ${range}`).bind(id, incidentsFrom, incidentsTo),
+      );
+    }
+  }
+  if (statements.length) await db.batch(statements);
+  return removed;
+}
+
+// Where a request is, as stored in its `done` column.
+export const AREAS = { inbox: 0, archive: 2, done: 1 };
+
+// Counted from when a request arrived in the area it's in now.
+export async function deleteOldRequests(db, now, keepDays) {
+  const areas = Object.keys(AREAS).filter((area) => keepDays[area] > 0);
+  if (areas.length === 0) return;
+  await db.batch(areas.map((area) =>
+    db.prepare("DELETE FROM requests WHERE done = ? AND MAX(moved_at, created_at) < ?").bind(AREAS[area], now - keepDays[area] * DAY_MS)));
+}
+
+const ACTIVITY_KEPT = 200;
+
+export async function logActivity(db, at, who, what) {
+  await db.batch([
+    db.prepare("INSERT INTO activity (at, who, what) VALUES (?, ?, ?)").bind(at, who, what),
+    db.prepare("DELETE FROM activity WHERE id <= (SELECT MAX(id) FROM activity) - ?").bind(ACTIVITY_KEPT),
+  ]);
+}
+
+export async function exportAll(db) {
+  const [days, incidents, updates, maintenance, requests] = await db.batch(
+    ["days", "incidents", "updates", "maintenance", "requests"].map((t) => db.prepare(`SELECT * FROM ${t}`)),
+  );
+  return {
+    days: days.results.map((d) => ({ day: dayToText(d.day), sites: Object.fromEntries(Object.entries(JSON.parse(d.sites)).map(([id, [checks, failed, removed]]) => [id, { checks, failed, removed: Boolean(removed) }])) })),
+    incidents: incidents.results, updates: updates.results, maintenance: maintenance.results, requests: requests.results,
   };
 }
 
@@ -72,13 +165,13 @@ export async function saveCheck(db, { at, day, sites, today, opened, closed }) {
 }
 
 export async function loadForPage(db, now, defaults) {
-  const firstDay = Math.floor(now / DAY_MS) - HISTORY_DAYS + 1;
+  const firstDay = Math.floor(now / DAY_MS) - HISTORY_DAYS; // One spare, for time zones behind UTC.
   const [state, days, incidents, updates, maintenance, settings] = await db.batch([
     db.prepare("SELECT checked_at, sites FROM state WHERE id = 1"),
     db.prepare("SELECT day, sites FROM days WHERE day >= ?").bind(firstDay),
-    db.prepare("SELECT id, site_id, reason, started_at, ended_at FROM incidents ORDER BY id DESC LIMIT ?").bind(INCIDENTS_SHOWN),
-    db.prepare("SELECT incident_id, posted_at, message FROM updates WHERE incident_id IN (SELECT id FROM incidents ORDER BY id DESC LIMIT ?) ORDER BY id DESC").bind(INCIDENTS_SHOWN),
-    db.prepare("SELECT title, details, starts_at, ends_at, site_ids FROM maintenance WHERE ends_at > ? ORDER BY starts_at").bind(now),
+    db.prepare("SELECT id, site_id, reason, started_at, ended_at FROM incidents ORDER BY id DESC LIMIT ?").bind(INCIDENTS_LOADED),
+    db.prepare("SELECT incident_id, posted_at, message FROM updates WHERE incident_id IN (SELECT id FROM incidents ORDER BY id DESC LIMIT ?) ORDER BY id DESC").bind(INCIDENTS_LOADED),
+    db.prepare("SELECT id, title, details, starts_at, ends_at, site_ids, lead_days FROM maintenance WHERE ends_at > ? ORDER BY starts_at").bind(now),
     db.prepare(SETTINGS),
   ]);
   const row = state.results[0];

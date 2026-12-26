@@ -22,8 +22,234 @@ for (const button of document.querySelectorAll("[data-width]")) {
   });
 }
 
+// The live view slides in from the side. Your choice is remembered. Until you
+// make one, it's open on the Look tab only.
+const app = document.querySelector(".app");
+const toggle = document.getElementById("toggle-view");
+const KEY = "uplight-live-view";
+const remember = (value) => {
+  try {
+    localStorage.setItem(KEY, value);
+  } catch {
+    // Storage can be blocked. The panel still works, it just isn't remembered.
+  }
+};
+const remembered = () => {
+  try {
+    return localStorage.getItem(KEY);
+  } catch {
+    return null;
+  }
+};
+const isOpen = () => app.classList.contains("open");
+function setOpen(value) {
+  app.classList.toggle("open", value);
+  toggle.setAttribute("aria-expanded", String(value));
+  toggle.hidden = value;
+  if (value) refresh();
+}
+toggle.addEventListener("click", () => {
+  setOpen(true);
+  remember("open");
+  document.getElementById("close-view").focus();
+});
+document.getElementById("close-view").addEventListener("click", () => {
+  setOpen(false);
+  remember("closed");
+  toggle.focus();
+});
+
+const menus = [...document.querySelectorAll(".me")];
+document.addEventListener("click", (event) => {
+  for (const menu of menus) if (!menu.contains(event.target)) menu.open = false;
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") for (const menu of menus) menu.open = false;
+});
+
+const bannerSite = document.getElementById("banner-site");
+if (bannerSite) {
+  const code = document.getElementById("banner-code");
+  const copy = document.getElementById("banner-copy");
+  bannerSite.addEventListener("change", () => {
+    code.textContent = code.textContent.replace(/data-sites="[^"]*"/, `data-sites="${bannerSite.value}"`);
+  });
+  copy.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(code.textContent);
+      copy.textContent = "Copied";
+    } catch {
+      getSelection().selectAllChildren(code);
+      copy.textContent = "Press Ctrl+C";
+    }
+    setTimeout(() => {
+      copy.textContent = "Copy";
+    }, 2000);
+  });
+}
+
+const toast = document.querySelector(".toast");
+if (toast) {
+  // Reloading the page shouldn't announce the same thing again.
+  const address = new URL(location.href);
+  address.searchParams.delete("message");
+  address.searchParams.delete("days");
+  history.replaceState(null, "", address);
+  setTimeout(() => {
+    toast.classList.add("gone");
+    setTimeout(() => toast.remove(), 400);
+  }, 5000);
+}
+
+// One tooltip for anything with data-tip, by mouse or keyboard.
+const tip = document.createElement("div");
+tip.className = "tip";
+tip.setAttribute("role", "tooltip");
+tip.hidden = true;
+document.body.append(tip);
+function showTip(event) {
+  const target = event.target.closest?.("[data-tip]");
+  tip.hidden = !target;
+  if (!target) return;
+  tip.textContent = target.dataset.tip;
+  const box = target.getBoundingClientRect();
+  tip.style.left = `${Math.min(Math.max(8, box.left + box.width / 2 - tip.offsetWidth / 2), innerWidth - tip.offsetWidth - 8)}px`;
+  tip.style.top = `${box.top - tip.offsetHeight - 10 > 8 ? box.top - tip.offsetHeight - 10 : box.bottom + 10}px`;
+}
+document.addEventListener("pointerover", showTip);
+document.addEventListener("focusin", showTip);
+
+// A calendar for every date field. Without scripts, the browser's own is used.
+const svg = (d) => `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="${d}"/></svg>`;
+const two = (n) => String(n).padStart(2, "0");
+const utc = (text) => new Date(`${text}T00:00Z`);
+const iso = (date) => date.toISOString().slice(0, 10);
+const words = (date, options) => date.toLocaleDateString("en-US", { ...options, timeZone: "UTC" });
+let openPicker = null;
+
+function buildPicker(input) {
+  const hasTime = input.type === "datetime-local";
+  const label = document.querySelector(`label[for="${input.id}"]`);
+  const latest = input.max || "9999-12-31";
+  const box = document.createElement("div");
+  box.className = "picker";
+  input.before(box);
+  box.append(input);
+  const button = document.createElement("button");
+  button.type = "button";
+  button.id = `${input.id}-button`;
+  button.setAttribute("aria-haspopup", "dialog");
+  button.setAttribute("aria-expanded", "false");
+  box.append(button);
+  label?.setAttribute("for", button.id);
+  input.type = "hidden";
+
+  const parts = () => {
+    const [day = "", time = ""] = input.value.split("T");
+    return { day, time };
+  };
+  const show = () => {
+    const { day, time } = parts();
+    const text = day ? words(utc(day), { weekday: "short", month: "short", day: "numeric", year: "numeric" }) + (time && `, ${time}`) : "Choose a date";
+    button.innerHTML = `<span></span>${svg("M2.500 4h11v9.500h-11zM2.500 7h11M5.500 2v3M10.500 2v3")}`;
+    button.firstChild.textContent = text;
+  };
+  const set = (day, time) => {
+    input.value = hasTime ? `${day}T${time || "12:00"}` : day;
+    show();
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  };
+
+  let panel = null;
+  let month = null;
+  const close = (refocus) => {
+    panel?.remove();
+    panel = openPicker = null;
+    button.setAttribute("aria-expanded", "false");
+    if (refocus) button.focus();
+  };
+  const draw = (focusDay) => {
+    const { day, time } = parts();
+    const first = new Date(month);
+    const start = new Date(first);
+    start.setUTCDate(1 - first.getUTCDay());
+    const now = new Date();
+    const today = `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
+    let cells = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"].map((d) => `<span>${d}</span>`).join("");
+    for (let i = 0; i < 42; i++) {
+      const date = new Date(start);
+      date.setUTCDate(start.getUTCDate() + i);
+      const text = iso(date);
+      const classes = [date.getUTCMonth() !== first.getUTCMonth() && "other", text === today && "today"].filter(Boolean).join(" ");
+      cells += `<button type="button" data-date="${text}" class="${classes}" aria-pressed="${text === day}" aria-label="${words(date, { weekday: "long", month: "long", day: "numeric", year: "numeric" })}" tabindex="${text === (focusDay || day || today) ? 0 : -1}"${text > latest ? " disabled" : ""}>${date.getUTCDate()}</button>`;
+    }
+    const [hour, minute] = (time || "12:00").split(":");
+    const choices = (count, step, chosen) =>
+      [...new Set([...Array.from({ length: count / step }, (_, i) => two(i * step)), chosen])].sort().map((v) => `<option${v === chosen ? " selected" : ""}>${v}</option>`).join("");
+    panel.innerHTML = `<div class="cal-head"><button type="button" data-move="-1" aria-label="Previous month">${svg("M10 3 5 8l5 5")}</button><span role="status">${words(first, { month: "long", year: "numeric" })}</span><button type="button" data-move="1" aria-label="Next month">${svg("M6 3l5 5-5 5")}</button></div><div class="cal-grid">${cells}</div>${hasTime ? `<div class="cal-time"><span>Time</span><select aria-label="Hour">${choices(24, 1, hour)}</select><b>:</b><select aria-label="Minute">${choices(60, 5, minute)}</select><button type="button" class="primary" data-done>Done</button></div>` : ""}`;
+    if (focusDay) panel.querySelector(`[data-date="${focusDay}"]`)?.focus();
+  };
+  const open = () => {
+    openPicker?.();
+    month = utc(`${(parts().day || iso(new Date())).slice(0, 7)}-01`);
+    panel = document.createElement("div");
+    panel.className = "cal";
+    panel.setAttribute("role", "dialog");
+    panel.setAttribute("aria-label", label?.textContent ?? "Choose a date");
+    box.append(panel);
+    draw();
+    const space = button.getBoundingClientRect();
+    panel.classList.toggle("above", space.bottom + panel.offsetHeight + 12 > innerHeight && space.top > panel.offsetHeight + 12);
+    button.setAttribute("aria-expanded", "true");
+    openPicker = close;
+    panel.querySelector('[tabindex="0"]')?.focus();
+  };
+  button.addEventListener("click", () => (panel ? close() : open()));
+  box.addEventListener("click", (event) => {
+    const target = event.target.closest("[data-date], [data-move], [data-done]");
+    if (!panel || !target) return;
+    if (target.dataset.move) {
+      month.setUTCMonth(month.getUTCMonth() + Number(target.dataset.move));
+      draw();
+      panel.querySelector(`[data-move="${target.dataset.move}"]`).focus();
+    } else if (target.dataset.date) {
+      set(target.dataset.date, parts().time);
+      if (hasTime) draw(target.dataset.date);
+      else close(true);
+    } else close(true);
+  });
+  box.addEventListener("change", (event) => {
+    if (!panel || event.target.tagName !== "SELECT") return;
+    const [hour, minute] = [...panel.querySelectorAll("select")].map((s) => s.value);
+    set(parts().day || iso(new Date()), `${hour}:${minute}`);
+  });
+  box.addEventListener("keydown", (event) => {
+    if (!panel) return;
+    if (event.key === "Escape") return close(true);
+    const from = event.target.dataset.date;
+    const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[event.key];
+    if (!from || !step) return;
+    event.preventDefault();
+    const to = utc(from);
+    to.setUTCDate(to.getUTCDate() + step);
+    if (iso(to) > latest) return;
+    month = utc(`${iso(to).slice(0, 7)}-01`);
+    draw(iso(to));
+  });
+  // Lets other code change the value and have the button follow.
+  input.addEventListener("input", show);
+  show();
+}
+for (const input of document.querySelectorAll('input[type="date"], input[type="datetime-local"]')) buildPicker(input);
+document.addEventListener("click", (event) => {
+  // The calendar redraws itself on click, so its old buttons are gone by now.
+  if (event.target.isConnected && !event.target.closest(".picker")) openPicker?.();
+});
+
+let newLogo = "";
 let latest = 0;
 async function refresh() {
+  if (!isOpen()) return;
   const turn = ++latest;
   const options = {};
   if (form) {
@@ -44,6 +270,7 @@ async function refresh() {
     page.open();
     page.write(text);
     page.close();
+    if (newLogo) showLogo(page);
     page.addEventListener("click", (event) => event.preventDefault());
     page.documentElement.scrollTop = scroll;
     note.textContent = "";
@@ -51,18 +278,52 @@ async function refresh() {
     if (turn === latest) note.textContent = "Couldn't update. Check your connection.";
   }
 }
-refresh();
+const wide = matchMedia("(min-width: 1001px)").matches;
+setOpen(wide && (remembered() ? remembered() === "open" : app.dataset.tab === "look"));
 setInterval(() => {
   if (!document.hidden) refresh();
 }, 30_000);
 
+// Puts a logo that hasn't been uploaded yet into the preview.
+function showLogo(page) {
+  for (const brand of page.querySelectorAll(".brand")) {
+    let image = brand.querySelector(".logo");
+    if (!image) {
+      image = page.createElement("img");
+      image.className = "logo";
+      brand.prepend(image);
+    }
+    image.src = newLogo;
+  }
+}
+
+// Data tab: click a day to pick it, shift-click to pick a range.
+for (const strip of document.querySelectorAll(".strip")) {
+  strip.addEventListener("click", (event) => {
+    const day = event.target.dataset.day;
+    if (!day || event.target.classList.contains("none")) return;
+    const [site, from, to] = ["site", "from", "to"].map((id) => document.getElementById(id));
+    const extend = event.shiftKey && site.value === strip.dataset.site;
+    site.value = strip.dataset.site;
+    if (!extend) from.value = to.value = day;
+    else if (day < from.value) from.value = day;
+    else to.value = day;
+    for (const field of [from, to]) field.dispatchEvent(new Event("input"));
+    for (const bar of document.querySelectorAll(".strip i")) {
+      bar.classList.toggle("picked", bar.parentElement === strip && bar.dataset.day >= from.value && bar.dataset.day <= to.value);
+    }
+  });
+}
+
 if (form) {
-  const unsaved = document.getElementById("unsaved");
+  // The save button appears once there is something to save.
+  const saveBar = document.getElementById("save");
+  saveBar.classList.add("idle");
   let timer;
   let dirty = false;
   const changed = () => {
     dirty = true;
-    unsaved.textContent = "You have unsaved changes.";
+    saveBar.classList.remove("idle");
     clearTimeout(timer);
     timer = setTimeout(refresh, 250);
   };
@@ -87,6 +348,48 @@ if (form) {
       else swatch.removeAttribute("style");
     }
   };
+
+  // Compares the browser's time zone with the one the status page uses.
+  const zone = document.getElementById("zone");
+  const mine = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const compareZones = () => {
+    const chosen = form.elements.timezone.value;
+    zone.hidden = !mine || mine === chosen || ![...form.elements.timezone.options].some((o) => o.value === mine);
+    zone.querySelector("span").textContent = `You're in ${mine}, but the status page uses ${chosen}.`;
+  };
+  form.elements.timezone.addEventListener("change", compareZones);
+  zone.querySelector("button").addEventListener("click", () => {
+    form.elements.timezone.value = mine;
+    compareZones();
+    changed();
+  });
+  compareZones();
+
+  const drop = document.getElementById("drop");
+  const input = form.elements.logo;
+  const logoName = document.getElementById("logo-name");
+  input.addEventListener("change", () => {
+    const file = input.files[0];
+    if (!file) return;
+    const problem = !input.accept.split(",").includes(file.type) ? "That isn't a PNG, JPEG, WebP or SVG." : file.size > 200 * 1024 ? "That file is over 200 KB. Try a smaller one." : "";
+    if (problem) {
+      input.value = "";
+      logoName.textContent = problem;
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      newLogo = reader.result;
+      for (const image of drop.querySelectorAll("img")) image.src = newLogo;
+      logoName.textContent = `${file.name}, ready to save`;
+      if (form.elements.removeLogo) form.elements.removeLogo.checked = false;
+      changed();
+    };
+    reader.readAsDataURL(file);
+  });
+  // The file input covers the whole box, so the browser handles the drop itself.
+  for (const type of ["dragenter", "dragover"]) drop.addEventListener(type, () => drop.classList.add("over"));
+  for (const type of ["dragleave", "drop"]) drop.addEventListener(type, () => drop.classList.remove("over"));
 
   const css = form.elements.css;
   for (const button of document.querySelectorAll(".insert")) {

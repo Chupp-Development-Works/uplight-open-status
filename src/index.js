@@ -2,14 +2,17 @@ import themes from "../themes/index.js";
 import userConfig from "../uplight.config.js";
 import sansFont from "./fonts/sans.woff2";
 import serifFont from "./fonts/serif.woff2";
+import bannerJs from "./banner.client.js";
+import liveJs from "./live.client.js";
 import { applyResults, probeAll } from "./check.js";
 import { validateConfig } from "./config.js";
 import { uplightIcon } from "./icon.js";
 import { handleManage } from "./manage.js";
-import { renderStatus } from "./render.js";
+import { renderDayPage, renderStatus } from "./render.js";
 import { handleRequest } from "./requests.js";
-import { DAY_MS, ensureSchema, loadForCheck, loadForPage, loadSettings, saveCheck } from "./store.js";
-import { buildView } from "./view.js";
+import { deleteOldRequests, ensureSchema, loadCounts, loadForPage, loadPlan, loadSettings, saveCheck } from "./store.js";
+import { dayOf, textToDay } from "./time.js";
+import { buildDay, buildFeed, buildView } from "./view.js";
 
 const FONTS = { "/fonts/sans.woff2": sansFont, "/fonts/serif.woff2": serifFont };
 
@@ -17,24 +20,27 @@ const defaults = validateConfig(userConfig, themes);
 
 const PAGE_CACHE_MS = 15_000;
 let page = { html: "", builtAt: 0 };
+let feed = { text: "", builtAt: 0 };
 
 async function runChecks(db, at) {
   await ensureSchema(db);
-  const day = Math.floor(at / DAY_MS);
-  const before = await loadForCheck(db, day, at, defaults);
-  if (at <= before.checkedAt) return; // Cron can deliver the same minute twice.
+  const plan = await loadPlan(db, at, defaults);
+  if (at <= plan.checkedAt) return; // Cron can deliver the same minute twice.
 
-  const { sites } = before.settings;
-  const paused = sites.map((s) => s.id).filter((id) => before.paused.has(id));
-  const results = await probeAll(sites.filter((s) => !before.paused.has(s.id)));
-  await saveCheck(db, { at, day, ...applyResults(before, results, paused, at) });
+  const { sites, timezone, requests } = plan.settings;
+  // Once an hour is plenty for something measured in days.
+  if (Math.floor(at / 60_000) % 60 === 0) await deleteOldRequests(db, at, requests.keepDays);
+  const paused = sites.map((s) => s.id).filter((id) => plan.paused.has(id));
+  const results = await probeAll(sites.filter((s) => !plan.paused.has(s.id)));
+  const day = dayOf(at, timezone);
+  await saveCheck(db, { at, day, ...applyResults(await loadCounts(db, day), results, paused, at) });
 }
 
 // `changes` are unsaved settings, for the live view at /manage.
 async function renderPublic(db, now, changes) {
   const data = await loadForPage(db, now, defaults);
   const settings = { ...data.settings, ...changes };
-  return renderStatus(themes, settings, buildView(settings, data, now), { preview: Boolean(changes) });
+  return renderStatus(themes, settings, buildView(settings, data, now), { script: changes ? "" : liveJs });
 }
 
 async function getPage(db) {
@@ -44,6 +50,22 @@ async function getPage(db) {
     page = { html: await renderPublic(db, now), builtAt: now };
   }
   return page.html;
+}
+
+async function getFeed(db, origin) {
+  const now = Date.now();
+  if (now - feed.builtAt > PAGE_CACHE_MS) {
+    const data = await loadForPage(db, now, defaults);
+    feed = { text: JSON.stringify(buildFeed(data.settings, data, now, `${origin}/`)), builtAt: now };
+  }
+  return feed.text;
+}
+
+async function getDay(db, text) {
+  const now = Date.now();
+  const data = await loadForPage(db, now, defaults);
+  const view = buildDay(data.settings, data, textToDay(text), now);
+  return view && renderDayPage(themes, data.settings, view, liveJs);
 }
 
 async function serveLogo(db) {
@@ -72,9 +94,10 @@ export default {
         access: ctx.access,
         defaults,
         themes,
+        serveLogo: () => serveLogo(env.DB),
         renderPreview: (changes) => renderPublic(env.DB, Date.now(), changes),
         onChange: () => {
-          page.builtAt = 0;
+          page.builtAt = feed.builtAt = 0;
         },
       });
     }
@@ -93,13 +116,26 @@ export default {
       response.headers.set("Cache-Control", "public, max-age=300");
       return response;
     }
-    if (pathname !== "/" && pathname !== "/brand/logo") return new Response("Not found", { status: 404 });
+    // Open to every website, so they can show a banner or read the status.
+    if (pathname === "/banner.js") {
+      return new Response(bannerJs, { headers: { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "public, max-age=3600", "Access-Control-Allow-Origin": "*" } });
+    }
+    if (pathname === "/status.json") {
+      await ensureSchema(env.DB);
+      return new Response(await getFeed(env.DB, new URL(request.url).origin), {
+        headers: { "Content-Type": "application/json", "Cache-Control": "public, max-age=60", "Access-Control-Allow-Origin": "*" },
+      });
+    }
+    const day = pathname.match(/^\/day\/([\d-]{10})$/)?.[1];
+    if (pathname !== "/" && pathname !== "/brand/logo" && !day) return new Response("Not found", { status: 404 });
     if (request.method !== "GET" && request.method !== "HEAD") {
       return new Response("Method not allowed", { status: 405, headers: { Allow: "GET, HEAD" } });
     }
     await ensureSchema(env.DB);
     if (pathname === "/brand/logo") return serveLogo(env.DB);
-    return new Response(await getPage(env.DB), {
+    const html = day ? await getDay(env.DB, day) : await getPage(env.DB);
+    if (!html) return new Response("There is no history for that day.", { status: 404 });
+    return new Response(html, {
       headers: {
         "Content-Type": "text/html; charset=utf-8",
         "Cache-Control": "public, max-age=15",

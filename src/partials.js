@@ -6,23 +6,27 @@ export const PARTIALS = {
 
   state: `<span class="state {{status}}">{{statusText}}</span>`,
 
-  days: `<div class="history"><div class="days" role="img" aria-label="{{uptime}} uptime over {{period}}">{{#days}}<i class="{{status}}" style="--ok:{{ok}}%" title="{{label}}"></i>{{/days}}</div><div class="axis"><span>{{historyDays}} days ago</span><span>Today</span></div></div>`,
+  days: `<div class="history"><div class="days" role="group" aria-label="{{uptime}} uptime over {{period}}">{{#days}}{{#href}}<a class="{{status}}"{{#cut}} style="--ok:{{ok}}%"{{/cut}} href="{{href}}"{{^last}} tabindex="-1"{{/last}} title="{{label}}"{{#info}} data-info="{{info}}"{{/info}}></a>{{/href}}{{^href}}<i title="{{label}}"></i>{{/href}}{{/days}}</div><div class="axis"><span>{{historyDays}} days ago</span>{{#removedNote}}<span>{{removedNote}}</span>{{/removedNote}}<span>Today</span></div></div>`,
 
   chart: `{{#chart}}<figure class="chart"><svg viewBox="0 0 600 100" preserveAspectRatio="none" role="img" aria-label="Response time over the last hour. Average {{average}}, slowest {{slowest}}.">{{#gaps}}<rect class="gap" x="{{at}}" y="0" width="{{wide}}" height="100"/>{{/gaps}}<path class="area" d="{{area}}"/><path class="line" d="{{line}}"/></svg><figcaption class="axis"><span>Response time, last hour</span><span>Average {{average}}</span></figcaption></figure>{{/chart}}`,
 
-  updates: `{{#updates}}<div class="update"><p class="text">{{message}}</p><p class="soft">{{time}}</p></div>{{/updates}}`,
+  when: `{{#ongoing}}Since {{/ongoing}}<time data-at="{{startedAt}}" data-to="{{endedAt}}">{{when}}</time>`,
+
+  checked: `<time data-at="{{updatedAt}}">{{updated}}</time>`,
+
+  updates: `{{#updates}}<div class="update"><p class="text">{{message}}</p><p class="soft"><time data-at="{{at}}">{{time}}</time></p></div>{{/updates}}`,
 
   maintenance: `{{#maintenance}}<section class="notice">
     <p class="name">{{title}}</p>
-    <p class="soft">{{#active}}In progress until {{ends}}{{/active}}{{^active}}{{when}}{{/active}}{{#affects}}. Affects {{affects}}{{/affects}}</p>
+    <p class="soft">{{#active}}In progress until <time data-at="{{endsAt}}">{{ends}}</time>{{/active}}{{^active}}<time data-at="{{startsAt}}" data-to="{{endsAt}}">{{when}}</time>{{/active}}{{#affects}}. Affects {{affects}}{{/affects}}</p>
     {{#details}}<p class="text">{{details}}</p>{{/details}}
   </section>{{/maintenance}}`,
 
   incidents: `{{^incidents}}<p class="soft">Nothing to report in the last {{historyDays}} days.</p>{{/incidents}}
   {{#incidents}}<article class="incident {{#ongoing}}ongoing{{/ongoing}}">
-    <div class="row"><h3>{{site}}</h3><span class="took">{{#ongoing}}Down for {{duration}} so far{{/ongoing}}{{^ongoing}}Resolved after {{duration}}{{/ongoing}}</span></div>
+    <div class="row"><h3><a href="{{href}}">{{site}}</a></h3><span class="took">{{#ongoing}}Down for {{duration}} so far{{/ongoing}}{{^ongoing}}Resolved after {{duration}}{{/ongoing}}</span></div>
     <p>{{reason}}</p>
-    <p class="soft">{{when}}</p>
+    <p class="soft">{{>when}}</p>
     {{>updates}}
   </article>{{/incidents}}`,
 
@@ -54,15 +58,22 @@ a{color:inherit;text-decoration-color:color-mix(in srgb,currentColor 40%,transpa
 .state{white-space:nowrap;font-weight:600;display:inline-flex;align-items:center;gap:.5em}.state::before{content:"";width:.6em;height:.6em;border-radius:50%;background:currentColor}
 .state.up{color:var(--up)}.state.down{color:var(--down)}.state.pending,.state.maintenance{color:var(--soft)}
 .days{display:flex;align-items:flex-end;gap:3px;height:var(--bar-height)}
-.days i{flex:1;height:100%;min-width:1px;border-radius:2px;background:linear-gradient(to top,var(--up) var(--ok),var(--down) 0)}
-.days .none{height:3px;background:var(--none)}
+.days>*{flex:1;height:100%;min-width:1px;border-radius:2px;background:linear-gradient(to top,var(--up) var(--ok,100%),var(--down) 0)}
+.days>.down:not([style]){background:var(--down)}
+.days>i,.days>.none{height:3px;background:var(--none)}
+.days>.removed{background:none;box-shadow:inset 0 0 0 1px var(--soft)}
+.days>a:hover,.days>a:focus-visible,.days>a.on{outline:2px solid var(--ink);outline-offset:2px}
+.pop{position:absolute;z-index:9;max-width:290px;padding:14px 18px;border-radius:min(var(--radius),12px);box-shadow:0 10px 34px #0004;background:var(--ink);color:var(--bg);font-size:.95rem;line-height:1.4;pointer-events:none}
+.pop p+p{margin-top:4px}.pop .day{font-weight:600;font-size:1.05rem}.pop .is{display:flex;align-items:center;gap:8px}.pop .is::before{content:"";flex:none;width:10px;height:10px;border-radius:3px;background:var(--mark)}.pop .is.removed::before{background:none;box-shadow:inset 0 0 0 1.5px currentColor}.pop::after{content:"";position:absolute;left:var(--tail);bottom:-5px;width:12px;height:12px;margin-left:-6px;background:inherit;rotate:45deg}.pop.below::after{bottom:auto;top:-5px}time[data-note]{cursor:help;text-decoration:underline dotted;text-underline-offset:.22em}.pop a{pointer-events:auto;display:inline-block;margin-top:8px;font-weight:600}
+h3 a{text-decoration-color:transparent}
+html{scrollbar-color:var(--none) transparent}
 @media(max-width:600px){.days{gap:1px}}
 .axis{display:flex;justify-content:space-between;gap:16px;color:var(--soft);font-size:.875rem;margin-top:8px}
 .chart svg{display:block;width:100%;height:72px;border-bottom:1px solid var(--line)}
 .chart .line{fill:none;stroke:var(--up);stroke-width:2;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
 .chart .area{fill:var(--up);opacity:.13}.chart .gap{fill:var(--down);opacity:.38}
 .text{white-space:pre-line;overflow-wrap:anywhere}.update{margin-top:14px;padding-left:16px;border-left:2px solid var(--line)}
-.notice{border:1px solid var(--line);border-radius:var(--radius);background:var(--card);padding:18px 22px;margin-bottom:20px}
+.notice{border-radius:var(--radius);background:var(--notice);color:var(--on-notice);padding:18px 22px;margin-bottom:20px}.notice .name{font-size:1.15rem}.notice .soft{color:inherit}.notice .text{margin-top:6px}
 .incident{padding:20px 0;border-top:1px solid var(--line)}.took{color:var(--soft)}.ongoing .took{color:var(--down);font-weight:600}
 .button{display:inline-block;padding:10px 18px;border:0;border-radius:var(--radius);background:var(--accent);color:var(--on-accent);font:600 1rem/1.4 var(--font);text-decoration:none;cursor:pointer}.button:hover{background:color-mix(in srgb,var(--accent) 86%,var(--bg))}
 .foot{margin-top:auto;font-size:.95rem;color:var(--soft)}

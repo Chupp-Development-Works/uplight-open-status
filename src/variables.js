@@ -12,6 +12,8 @@ export const VARIABLES = [
   ["--down", "Down"],
   ["--none", "Days with no data"],
   ["--on-status", "Text on a status-colored background"],
+  ["--notice", "Maintenance notice background"],
+  ["--on-notice", "Text on a maintenance notice"],
   ["--font", "Text font"],
   ["--heading-font", "Heading font"],
   ["--radius", "Corner rounding"],

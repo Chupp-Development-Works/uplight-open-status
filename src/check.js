@@ -83,8 +83,8 @@ export function applyResults(before, results, paused, at) {
     // -1 marks a failed check.
     const recent = [...(before.sites[id]?.recent ?? []), result.ok ? result.ms : -1].slice(-RECENT_CHECKS);
     sites[id] = { ...state, recent };
-    const [total, down] = today[id] ?? [0, 0];
-    today[id] = [total + 1, Math.min(total + 1, down + downChecks)];
+    const [total, down, removed] = today[id] ?? [0, 0];
+    today[id] = [total + 1, Math.min(total + 1, down + downChecks), ...(removed ? [1] : [])];
     if (event === "down") opened.push({ siteId: id, reason: result.reason, startedAt: state.failingSince });
     if (event === "recovered") closed.push(id);
   }

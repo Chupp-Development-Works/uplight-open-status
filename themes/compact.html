@@ -19,6 +19,8 @@
     --down: #c22f3d;
     --none: #cbd3df;
     --on-status: #ffffff;
+    --notice: #ffd63d;
+    --on-notice: #1d1700;
     --font: "Uplight Sans", system-ui, sans-serif;
     --heading-font: "Uplight Sans", system-ui, sans-serif;
     --radius: 6px;
@@ -59,7 +61,7 @@
 <body class="{{status}} {{size}}">
 <header class="wrap top">
   <div><h1>{{>brand}}</h1><p class="soft">{{description}}</p></div>
-  <div class="overall"><p class="headline">{{headline}}</p><p class="soft checked">{{#updated}}Checked {{updated}}{{/updated}}{{^updated}}{{description}}{{/updated}}</p></div>
+  <div class="overall"><p class="headline">{{headline}}</p><p class="soft checked">{{#updated}}Checked {{>checked}}{{/updated}}{{^updated}}{{description}}{{/updated}}</p></div>
 </header>
 <main class="wrap">
   {{>maintenance}}

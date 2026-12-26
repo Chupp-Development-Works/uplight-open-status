@@ -1,7 +1,9 @@
 import { MIN_PASSWORD_LENGTH } from "./auth.js";
-import { MAX_SITES, METHODS } from "./config.js";
+import { KEEP_DAYS, LEAD_DAYS, MAX_SITES, METHODS } from "./config.js";
+import { DAY_MS } from "./store.js";
 import { html, raw } from "./html.js";
 import { FONT_CSS } from "./partials.js";
+import { uplightIcon } from "./icon.js";
 import { thumbnail } from "./thumbnails.js";
 import { duration, formatTime, toInput } from "./time.js";
 import { VARIABLES } from "./variables.js";
@@ -9,8 +11,9 @@ import { VARIABLES } from "./variables.js";
 const MESSAGES = {
   saved: "Saved. Visitors see it within a minute.",
   removed: "Removed.",
-  done: "Marked as done.",
-  reopened: "Reopened.",
+  "to-done": "Moved to Done.",
+  "to-archive": "Moved to Archive.",
+  "to-inbox": "Moved to the inbox.",
   sent: "Test sent. Check that it arrived.",
   posted: "Update posted.",
   ended: "Maintenance ended. Checks start again within a minute.",
@@ -22,24 +25,52 @@ const CSS = html`<style>${raw(FONT_CSS)}
   @media (prefers-color-scheme: dark) { :root { color-scheme: dark; --bg: #0e131b; --card: #171e29; --well: #0f151e; --side: #090d13; --ink: #eef2f8; --soft: #99a5ba; --line: #28324380; --field: #45526a; --accent: #eef2f8; --on: #0e131b; --pick: #8fb4ff; --good: #52cf9b; --bad: #ff8585; } }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--ink); font: 1rem/1.5 var(--font); font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; }
-  .app { height: 100vh; height: 100dvh; display: grid; grid-template-columns: 224px minmax(440px, 1fr) minmax(400px, 1.1fr); }
-  .side { background: var(--side); color: #c3cddd; padding: 24px 14px 20px; display: flex; flex-direction: column; gap: 28px; overflow: auto; }
+  .app { height: 100vh; height: 100dvh; display: grid; grid-template-columns: 236px minmax(0, 1fr) 0px; transition: grid-template-columns .28s ease; overflow: hidden; }
+  .app.open { grid-template-columns: 236px minmax(0, 1fr) minmax(380px, 44vw); } @media (prefers-reduced-motion: reduce) { .app { transition: none; } }
+  @supports not selector(::-webkit-scrollbar) { * { scrollbar-width: thin; scrollbar-color: var(--field) transparent; } } ::-webkit-scrollbar { width: 14px; height: 14px; } ::-webkit-scrollbar-thumb { background: var(--field); border: 4px solid transparent; border-radius: 99px; background-clip: padding-box; } ::-webkit-scrollbar-thumb:hover { background-color: var(--soft); } ::-webkit-scrollbar-corner { background: none; }
+  .tip { position: fixed; z-index: 20; max-width: 300px; padding: 9px 13px; border-radius: 9px; background: var(--ink); color: var(--bg); font-size: .95rem; line-height: 1.4; pointer-events: none; white-space: pre-line; }
+  .side { background: var(--side); color: #c3cddd; padding: 24px 14px 20px; display: flex; flex-direction: column; gap: 28px; position: relative; z-index: 5; min-height: 0; }
   .who { display: flex; align-items: center; gap: 12px; padding: 0 10px; color: #fff; font-weight: 600; line-height: 1.25; } .who img { width: 34px; height: 34px; object-fit: contain; flex: none; } .who span { min-width: 0; overflow-wrap: break-word; }
   nav { display: flex; flex-direction: column; gap: 3px; }
   nav a { padding: 10px 12px; border-radius: 8px; color: inherit; text-decoration: none; display: flex; justify-content: space-between; gap: 8px; } nav a:hover { color: #fff; background: #ffffff0d; }
   nav a[aria-current] { background: #ffffff1a; color: #fff; font-weight: 600; } .count { background: #52cf9b; color: #08110d; border-radius: 99px; padding: 0 8px; font-size: .875rem; line-height: 1.5; font-weight: 600; align-self: center; }
-  .side-end { margin-top: auto; padding: 0 12px; display: grid; gap: 10px; font-size: .95rem; overflow-wrap: anywhere; } .side-end a, .side-end button { color: #fff; }
-  .side-end button { background: none; border: 0; padding: 0; font: inherit; text-decoration: underline; text-align: left; } .side-end :is(a, button) { text-underline-offset: .22em; text-decoration-color: #ffffff66; }
-  main { overflow: auto; padding: 32px clamp(20px, 2.6vw, 40px) 0; position: relative; } main > * { max-width: 780px; } main::after { content: ""; display: block; height: 48px; }
+  .side-end { margin-top: auto; display: grid; gap: 4px; } .side-end > a { color: #fff; padding: 0 12px 10px; text-decoration-color: #ffffff66; }
+  .me { margin: 0; position: relative; min-width: 0; } .me summary { list-style: none; display: flex; align-items: center; gap: 11px; padding: 8px 10px; border-radius: 8px; margin: 0; color: #fff; font-weight: 500; } .me summary::-webkit-details-marker { display: none; } .me summary:hover, .me[open] summary { background: #ffffff14; }
+  .face { width: 34px; height: 34px; border-radius: 50%; background: #52cf9b; color: #08110d; display: grid; place-items: center; font-weight: 700; flex: none; } .face svg { width: 18px; height: 18px; fill: currentColor; }
+  .me .who-am-i { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .menu { position: absolute; bottom: calc(100% + 8px); left: 0; width: max-content; min-width: 100%; max-width: min(340px, 80vw); background: var(--card); color: var(--ink); border-radius: 10px; padding: 16px; z-index: 5; box-shadow: 0 12px 40px #0006; } .menu p { overflow-wrap: anywhere; }
+  .center { position: relative; min-width: 0; min-height: 0; } main { height: 100%; overflow: auto; padding: 32px clamp(20px, 3vw, 48px) 0; } .has-view main { padding-right: clamp(62px, 5vw, 80px); } main > * { max-width: 1320px; margin-inline: auto; } main::after { content: ""; display: block; height: 48px; }
+  .handle { position: absolute; right: 0; top: 50%; translate: 0 -50%; writing-mode: vertical-rl; border-radius: 10px 0 0 10px; border-right: 0; padding: 18px 9px; z-index: 2; }
+  .modules { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(330px, 100%), 1fr)); gap: 18px; } .modules > .wide { grid-column: 1 / -1; } .modules .card > h2:first-child { margin-top: 0; } .modules .field:last-child, .modules .card > p:last-child { margin-bottom: 0; }
+  .site-card { display: flex; flex-direction: column; gap: 16px; max-width: 560px; } .site-card .row { display: flex; justify-content: space-between; gap: 14px; align-items: baseline; } .site-card .url { overflow-wrap: anywhere; margin: 2px 0 0; } .site-card .actions { margin-top: auto; } .site-card .state { white-space: nowrap; }
+  .site-card .spark { width: 100%; height: 64px; border-bottom: 1px solid var(--line); } .no-chart { height: 64px; display: grid; place-items: center; background: var(--well); border-radius: 8px; margin: 0; } .site-card .row.soft { font-size: .95rem; margin-top: -6px; } .push { margin-left: auto; }
+  .drop { border: 2px dashed var(--field); border-radius: 12px; padding: 18px; display: block; margin: 0; font-weight: normal; position: relative; } .drop:hover, .drop.over { border-color: var(--pick); background: var(--well); } .drop:focus-within { outline: 3px solid var(--pick); outline-offset: 2px; }
+  .drop input { position: absolute; inset: 0; height: 100%; opacity: 0; cursor: pointer; } .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 14px; } .tiles span { height: 112px; border-radius: 9px; display: grid; place-items: center; background: #fff; box-shadow: inset 0 0 0 1px var(--line); padding: 16px; } .tiles span + span { background: #0e131b; } .tiles img { max-width: 100%; height: 72px; object-fit: contain; }
+  details.fold { margin: 0; } .fold > summary { margin: 0; font-size: 1.25rem; display: flex; align-items: center; gap: 12px; list-style: none; } .fold > summary::-webkit-details-marker { display: none; } .fold > summary::after { content: ""; width: 9px; height: 9px; border: solid currentColor; border-width: 0 2px 2px 0; rotate: 45deg; margin-left: auto; margin-right: 6px; transition: rotate .2s; } .fold[open] > summary::after { rotate: 225deg; } .fold[open] > summary { margin-bottom: 20px; } .fold summary .soft { font-size: 1rem; font-weight: normal; }
+  .css { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr)); gap: 24px 32px; } .css textarea { min-height: 420px; resize: vertical; } .vars { max-height: 420px; overflow: auto; }
+  .strip { display: flex; align-items: flex-end; gap: 2px; height: 44px; margin: 14px 0 0; } .strip i { flex: 1; height: 100%; border-radius: 2px; cursor: pointer; background: linear-gradient(to top, var(--good) var(--ok, 100%), var(--bad) 0); } .strip .none { height: 3px; background: var(--field); cursor: default; } .strip .removed { background: none; box-shadow: inset 0 0 0 1px var(--soft); } .strip i.picked { outline: 2px solid var(--pick); outline-offset: 1px; }
+  .picker { position: relative; } .picker > button { width: 100%; text-align: left; font-weight: normal; background: var(--well); padding: 10px 13px; display: flex; justify-content: space-between; align-items: center; gap: 10px; } .picker > button svg { width: 18px; height: 18px; fill: none; stroke: var(--soft); stroke-width: 1.6; flex: none; }
+  .cal { position: absolute; z-index: 6; top: calc(100% + 6px); left: 0; width: 304px; background: var(--card); border: 1px solid var(--field); border-radius: 12px; padding: 14px; box-shadow: 0 14px 44px #0005; } .cal.above { top: auto; bottom: calc(100% + 6px); }
+  .cal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; font-weight: 600; } .cal-head button { border: 0; background: none; padding: 8px 10px; line-height: 0; } .cal-head button:hover { background: var(--well); } .cal-head svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; } .cal-grid span { color: var(--soft); font-size: .875rem; padding: 4px 0; } .cal-grid button { border: 0; background: none; padding: 0; height: 36px; font-weight: 500; border-radius: 8px; } .cal-grid button:hover { background: var(--well); } .cal-grid .today { box-shadow: inset 0 0 0 1.5px var(--field); } .cal-grid [aria-pressed=true] { background: var(--accent); color: var(--on); } .cal-grid .other { color: var(--soft); }
+  .cal-time { display: flex; align-items: center; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); } .cal-time span { margin-right: auto; font-weight: 600; } .cal-time select { width: auto; padding: 6px 8px; } .cal-time button { padding: 7px 13px; }
+  .toast { position: fixed; bottom: 22px; right: 22px; z-index: 30; max-width: min(380px, calc(100vw - 44px)); margin: 0; padding: 14px 20px; border-radius: 11px; background: var(--ink); color: var(--bg); font-weight: 500; box-shadow: 0 12px 40px #0005; display: flex; align-items: center; gap: 12px; animation: toast .25s ease-out; transition: opacity .3s, translate .3s; } .toast::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: #35b985; flex: none; } .toast.gone { opacity: 0; translate: 0 10px; } @keyframes toast { from { opacity: 0; translate: 0 14px; } } @media (prefers-reduced-motion: reduce) { .toast { animation: none; transition: none; } }
+  .bell .face { background: #ffffff1c; color: #fff; } .bell .face svg { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; } .side-end .bell .menu { width: 340px; max-width: 86vw; max-height: 60vh; overflow: auto; padding: 8px 18px; } .bell ol { list-style: none; margin: 0; padding: 0; } .bell li { padding: 11px 0; overflow-wrap: anywhere; line-height: 1.4; } .bell li + li { border-top: 1px solid var(--line); } .bell li .soft { font-size: .92rem; }
+  .areas { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 18px; background: var(--line); padding: 4px; border-radius: 11px; width: fit-content; } .areas a { padding: 7px 16px; border-radius: 8px; text-decoration: none; color: var(--soft); font-weight: 600; } .areas a[aria-current] { background: var(--card); color: var(--ink); }
+  .snippet { display: flex; gap: 12px; align-items: flex-start; background: var(--well); border-radius: 8px; padding: 14px 16px; } .snippet code { flex: 1; min-width: 0; overflow-wrap: anywhere; line-height: 1.55; }
+  .stats { display: flex; flex-wrap: wrap; gap: 12px 52px; } .stats b { display: block; font-size: 2rem; line-height: 1.15; letter-spacing: -.03em; font-weight: 600; }
+  .zone { background: var(--well); border-radius: 8px; padding: 12px 14px; margin: 14px 0 0; } .zone button { margin-top: 8px; display: block; } [hidden] { display: none !important; }
+  .view { overflow: hidden; visibility: hidden; transition: visibility .28s; } .open .view { visibility: visible; } .view > * { min-width: 360px; }
   .view { display: flex; flex-direction: column; min-width: 0; padding: 18px 18px 18px 0; gap: 14px; }
   .view-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-left: 4px; min-height: 36px; }
   .stage { flex: 1; overflow: hidden; position: relative; border-radius: 12px; border: 1px solid var(--line); background: var(--card); } .stage iframe { position: absolute; top: 0; left: 50%; border: 0; transform-origin: 0 0; }
   .seg { display: flex; background: var(--line); border-radius: 9px; padding: 3px; } .seg button { border: 0; background: none; border-radius: 7px; color: var(--soft); padding: 4px 13px; }
   .seg button[aria-pressed=true] { background: var(--card); color: var(--ink); }
-  @media (max-width: 1140px) { .app { height: auto; min-height: 100vh; display: block; } .side { gap: 14px; padding: 16px 14px; } nav { flex-direction: row; flex-wrap: wrap; } nav a { padding: 7px 11px; } .side-end { margin: 0; display: flex; flex-wrap: wrap; gap: 6px 18px; } main { overflow: visible; } main > * { max-width: none; } .view { height: 85vh; padding: 18px; } }
+  @media (max-width: 1000px) { .app, .app.open { height: auto; min-height: 100vh; display: block; overflow: visible; } .side { gap: 14px; padding: 16px 14px; overflow: visible; } nav { flex-direction: row; flex-wrap: wrap; } nav a { padding: 7px 11px; } .side-end { margin: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; } .menu { bottom: auto; top: calc(100% + 8px); left: auto; right: 0; } .me summary { max-width: 60vw; }
+    main, .has-view main { height: auto; overflow: visible; padding-right: clamp(20px, 3vw, 48px); } .handle { position: fixed; z-index: 3; } .view { position: fixed; inset: 0 0 0 auto; width: min(94vw, 620px); background: var(--bg); padding: 16px; translate: 100% 0; transition: translate .28s ease, visibility .28s; z-index: 4; } .view > * { min-width: 0; } .open .view { translate: 0 0; box-shadow: 0 0 60px #0007; } }
   h1 { font-size: 1.9rem; line-height: 1.15; letter-spacing: -.025em; font-weight: 600; margin: 0; } h2 { font-size: 1.25rem; font-weight: 600; letter-spacing: -.01em; margin: 40px 0 14px; } p { margin: 0 0 12px; }
   a { color: inherit; text-underline-offset: .22em; text-decoration-color: var(--field); } a:hover { text-decoration-color: currentColor; } .soft { color: var(--soft); }
-  .head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 20px; }
+  .narrow-list { max-width: 940px; } .head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 20px; }
   .card { background: var(--card); border-radius: 12px; padding: 24px; }
   .list { padding: 6px 0; } .item .actions { flex: none; } .item { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; padding: 16px 24px; } .item + .item { border-top: 1px solid var(--line); }
   .item > div:first-child { flex: 1 1 150px; min-width: 0; overflow-wrap: anywhere; } .name { font-weight: 600; font-size: 1.06rem; }
@@ -56,7 +87,7 @@ const CSS = html`<style>${raw(FONT_CSS)}
   textarea.code { font: .95rem/1.55 ui-monospace, "Cascadia Code", Consolas, monospace; tab-size: 2; }
   .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0 20px; }
   .choice { display: flex; gap: 11px; align-items: baseline; padding: 6px 0; font-weight: normal; margin: 0; }
-  .themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; }
+  .themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 16px 14px; }
   .theme { font-weight: normal; margin: 0; cursor: pointer; position: relative; } .theme input { position: absolute; opacity: 0; }
   .theme svg { display: block; width: 100%; border-radius: 10px; margin-bottom: 9px; box-shadow: 0 0 0 1px var(--field); } .theme b { font-weight: 600; } .theme .soft { display: block; font-size: .92rem; line-height: 1.35; }
   .theme:hover svg { box-shadow: 0 0 0 2px var(--soft); } .theme input:checked + svg { box-shadow: 0 0 0 3px var(--pick); } .theme input:focus-visible + svg { outline: 3px solid var(--pick); outline-offset: 5px; }
@@ -65,33 +96,47 @@ const CSS = html`<style>${raw(FONT_CSS)}
   button:disabled { opacity: .3; cursor: default; } .small { padding: 5px 12px; } .icon { padding: 7px 9px; line-height: 0; } .icon svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   :focus-visible { outline: 3px solid var(--pick); outline-offset: 2px; } .side :focus-visible { outline-color: #fff; }
   .note { border-radius: 10px; background: color-mix(in srgb, var(--good) 14%, var(--card)); padding: 13px 18px; margin-bottom: 22px; } .note.bad { background: color-mix(in srgb, var(--bad) 15%, var(--card)); }
+  #save.idle { display: none; }
   .save { position: sticky; bottom: 0; background: var(--bg); padding: 16px 0; margin-top: 24px; z-index: 1; border-top: 1px solid var(--line); }
   details { margin-top: 32px; } summary { cursor: pointer; margin-bottom: 10px; font-weight: 600; } details.remove summary { color: var(--bad); }
   .scroll { overflow-x: auto; } table { width: 100%; border-collapse: collapse; } th { font-weight: 500; color: var(--soft); } th, td { text-align: left; padding: 10px 14px 10px 0; border-bottom: 1px solid var(--line); vertical-align: middle; } td code { overflow-wrap: anywhere; } td .small { padding: 3px 10px; }
   .swatch { display: inline-block; width: 16px; height: 16px; border: 1px solid var(--field); border-radius: 4px; vertical-align: -3px; margin-right: 8px; } .swatch:not([style]) { display: none; }
-  .logo-now { max-height: 52px; max-width: 200px; display: block; margin-bottom: 10px; }
   .text { white-space: pre-line; overflow-wrap: anywhere; } .narrow { max-width: 460px; margin: 0 auto; padding: 12vh 20px; } .narrow .card { padding: 34px; } .narrow h1 { font-size: 1.6rem; } .mark { display: block; width: 52px; height: 52px; object-fit: contain; margin-bottom: 22px; } code { font: .93em ui-monospace, "Cascadia Code", Consolas, monospace; }
 </style>`;
 
-const page = (title, body) => html`<!doctype html>
+const page = (title, body, icon = "/favicon.ico") => html`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex"><link rel="icon" href="/favicon.ico"><title>${title}: Uplight</title>${CSS}</head><body>${body}</body></html>`;
+<meta name="robots" content="noindex"><link rel="icon" href="${icon}"><title>${title}: Uplight</title>${CSS}</head><body>${body}</body></html>`;
 
-const TABS = [["sites", "/manage", "Sites"], ["incidents", "/manage/incidents", "Incidents"], ["maintenance", "/manage/maintenance", "Maintenance"], ["requests", "/manage/requests", "Requests"], ["look", "/manage/look", "Look"]];
+const TABS = [["sites", "/manage", "Sites"], ["incidents", "/manage/incidents", "Incidents"], ["maintenance", "/manage/maintenance", "Maintenance"], ["requests", "/manage/requests", "Requests"], ["data", "/manage/data", "Data"], ["look", "/manage/look", "Look"]];
 
 const problemNote = (problem) => problem && html`<p class="note bad" role="alert">${problem}</p>`;
 
-function shell({ settings, account, tab, title, message, problem, waiting }, body) {
-  return page(title, html`<div class="app">
-  <div class="side"><div class="who"><img src="/favicon.ico" alt=""><span>${settings.title}</span></div>
+// Built into the page or served under /manage, so it always loads here, even if
+// Cloudflare Access covers the rest of the site.
+const iconFor = (settings) => (settings.logo ? `/manage/logo?v=${settings.logo}` : `data:image/svg+xml,${encodeURIComponent(uplightIcon("up"))}`);
+
+const PERSON = html`<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="5" r="3.2"/><path d="M1.8 14.5a6.2 5.4 0 0 1 12.4 0z"/></svg>`;
+
+const BELL = html`<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2a4 4 0 0 0-4 4c0 3.500-1.500 5-1.500 5h11S12 9.500 12 6a4 4 0 0 0-4-4zM6.500 13.500a1.600 1.600 0 0 0 3 0"/></svg>`;
+
+function shell({ settings, account, activity, now, tab, title, message, toast = MESSAGES[message], problem, waiting }, body) {
+  const icon = iconFor(settings);
+  return page(title, html`<div class="app has-view" data-tab="${tab}">
+  <div class="side"><div class="who"><img src="${icon}" alt=""><span>${settings.title}</span></div>
     <nav aria-label="Manage">${TABS.map(([id, href, label]) => html`<a href="${href}"${id === tab ? html` aria-current="page"` : ""}>${label}${id === "requests" && waiting > 0 && html`<span class="count" aria-label="${waiting} open">${waiting}</span>`}</a>`)}</nav>
-    <div class="side-end">${account && html`<span>${account}</span>`}<a href="/" target="_blank">Open status page</a>
-      ${account ? html`<a href="/cdn-cgi/access/logout">Sign out</a>` : html`<form method="post" action="/manage/logout"><button>Sign out</button></form>`}</div></div>
-  <main>${MESSAGES[message] && html`<p class="note" role="status">${MESSAGES[message]}</p>`}${problemNote(problem)}${body}</main>
-  <section class="view" aria-label="Live view"><div class="view-bar"><span><span class="name">Live view</span> <span class="soft" id="view-note" role="status"></span></span>
-    <div class="seg"><button type="button" class="small" data-width="1280" aria-pressed="true">Desktop</button><button type="button" class="small" data-width="390" aria-pressed="false">Phone</button></div></div>
+    <div class="side-end"><a href="/" target="_blank">Open status page</a>
+      <details class="me bell"><summary><span class="face">${BELL}</span><span class="who-am-i">Activity</span></summary>
+        <div class="menu">${activity.length === 0 ? html`<p class="soft" style="margin:8px 0">Nothing yet. Changes you make here are listed for you to look back on.</p>` : html`<ol>${activity.map((a) => html`<li>${a.what}<br><span class="soft">${now - a.at < 60_000 ? "Just now" : formatTime(a.at, settings.timezone)}${a.who && `, ${a.who}`}</span></li>`)}</ol>`}</div></details>
+      <details class="me"><summary><span class="face">${account ? account[0].toUpperCase() : PERSON}</span><span class="who-am-i">${account ?? "Account"}</span></summary>
+        <div class="menu"><p class="soft" style="margin-bottom:2px">Signed in with ${account ? "Cloudflare" : "the password"}</p>${account && html`<p class="name">${account}</p>`}
+          ${account ? html`<a class="button" href="/cdn-cgi/access/logout">Sign out</a>` : html`<form method="post" action="/manage/logout" style="margin-top:12px"><button>Sign out</button></form>`}</div></details></div></div>
+  <div class="center"><main>${problemNote(problem)}${body}</main>
+    <button type="button" class="handle" id="toggle-view" aria-expanded="false" aria-controls="live">Live view</button></div>
+  <section class="view" id="live" aria-label="Live view"><div class="view-bar"><span><span class="name">Live view</span> <span class="soft" id="view-note" role="status"></span></span>
+    <div class="actions"><div class="seg"><button type="button" data-width="1280" aria-pressed="true">Desktop</button><button type="button" data-width="390" aria-pressed="false">Phone</button></div><button type="button" class="small" id="close-view">Close</button></div></div>
     <div class="stage"><iframe id="view" title="Status page preview" sandbox="allow-same-origin"></iframe></div></section>
-  </div><script src="/manage/app.js"></script>`);
+  </div>${toast && html`<p class="toast" role="status">${toast}</p>`}<script src="/manage/app.js"></script>`, icon);
 }
 
 const removeBox = (summary, warning, action) => html`<details class="remove"><summary>${summary}</summary>
@@ -122,21 +167,24 @@ export function sitesPage(ctx, states, charts) {
   const { sites } = ctx.settings;
   return shell({ ...ctx, tab: "sites", title: "Sites" }, html`
   <div class="head"><h1>Sites</h1>${sites.length < MAX_SITES ? html`<a class="button primary" href="/manage/sites/new">Add a site</a>` : html`<span class="soft">You've reached the limit of ${MAX_SITES} sites.</span>`}</div>
-  ${sites.length === 0 ? html`<div class="card"><p>No sites yet.</p><p class="soft">Add the first one and Uplight checks it every minute.</p></div>` : html`<div class="card list">${sites.map((site, i) => {
+  ${sites.length === 0 ? html`<div class="card"><p>No sites yet.</p><p class="soft">Add the first one and Uplight checks it every minute.</p></div>` : html`<div class="modules">${sites.map((site, i) => {
     const status = states[site.id]?.status ?? "pending";
-    return html`<div class="item"><div><span class="name">${site.name}</span> <span class="state ${status}">${STATUS[status]}</span><br><span class="soft">${site.url}</span></div>
-      ${charts[site.id] && html`<svg class="spark" viewBox="0 0 600 100" preserveAspectRatio="none" role="img" aria-label="Response time, last hour. Average ${charts[site.id].average}."><title>Average ${charts[site.id].average} over the last hour</title>${charts[site.id].gaps.map((g) => html`<rect x="${g.at}" y="0" width="${g.wide}" height="100"/>`)}<path d="${charts[site.id].line}"/></svg>`}
+    const chart = charts[site.id];
+    return html`<section class="card site-card">
+      <div><div class="row"><span class="name">${site.name}</span><span class="state ${status}">${STATUS[status]}</span></div><p class="soft url">${site.url}</p></div>
+      ${chart ? html`<svg class="spark" viewBox="0 0 600 100" preserveAspectRatio="none" role="img" aria-label="Response time, last hour. Average ${chart.average}.">${chart.gaps.map((g) => html`<rect x="${g.at}" y="0" width="${g.wide}" height="100"/>`)}<path d="${chart.line}"/></svg>
+      <div class="row soft"><span>Last hour</span><span>Average ${chart.average}</span></div>` : html`<p class="no-chart soft">${status === "down" ? "No answer in the last hour" : "The chart starts after two checks"}</p>`}
       <form class="actions" method="post" action="/manage/sites/${site.id}/move">
-        <button class="icon" name="by" value="-1" title="Move up" aria-label="Move ${site.name} up"${i === 0 && html` disabled`}>${ARROW.up}</button>
-        <button class="icon" name="by" value="1" title="Move down" aria-label="Move ${site.name} down"${i === sites.length - 1 && html` disabled`}>${ARROW.down}</button>
-        <a class="button small" href="/manage/sites/${site.id}" aria-label="Edit ${site.name}">Edit</a></form></div>`;
+        <a class="button" href="/manage/sites/${site.id}" aria-label="Edit ${site.name}">Edit</a>
+        <button class="icon push" name="by" value="-1" data-tip="Move earlier" aria-label="Move ${site.name} earlier"${i === 0 && html` disabled`}>${ARROW.up}</button>
+        <button class="icon" name="by" value="1" data-tip="Move later" aria-label="Move ${site.name} later"${i === sites.length - 1 && html` disabled`}>${ARROW.down}</button></form></section>`;
   })}</div>`}`);
 }
 
 export function sitePage(ctx, site, { id, result } = {}) {
   const title = id ? "Edit site" : "Add a site";
   const expect = Array.isArray(site.expect) ? site.expect.join(", ") : site.expect;
-  return shell({ ...ctx, tab: "sites", title }, html`
+  return shell({ ...ctx, tab: "sites", title }, html`<div class="narrow-list">
   <div class="head"><h1>${title}</h1><a href="/manage">Back to sites</a></div>
   ${result && html`<p class="note ${!result.ok && "bad"}" role="status">${result.ok ? `It works. The site answered in ${result.ms} ms.` : `The check failed: ${result.reason}.`} Nothing has been saved yet.</p>`}
   <form class="card" method="post" action="/manage/sites/${id ?? "new"}">
@@ -149,7 +197,7 @@ export function sitePage(ctx, site, { id, result } = {}) {
     <div class="field"><label for="expect">Status codes that count as up (optional)</label><input id="expect" name="expect" value="${expect}" placeholder="200, 401"><p class="hint">Leave empty for anything from 200 to 399.</p></div></div>
     <div class="actions"><button class="primary" name="action" value="save">Save</button><button name="action" value="test">Test now</button></div>
   </form>
-  ${id && removeBox("Remove this site", "It disappears from the status page. If you add a site with the same name later, it picks up the old history.", `/manage/sites/${id}/remove`)}`);
+  ${id && removeBox("Remove this site", "It disappears from the status page. If you add a site with the same name later, it picks up the old history.", `/manage/sites/${id}/remove`)}</div>`);
 }
 
 const checkbox = (name, checked, label) => html`<label class="choice"><input type="checkbox" name="${name}" value="1"${checked && html` checked`}>${label}</label>`;
@@ -161,58 +209,82 @@ const isColor = (value) => /^(#|light-dark)/.test(value ?? "");
 export function lookPage(ctx, values, themes) {
   const current = themes.find((t) => t.id === values.theme) ?? themes[0];
   return shell({ ...ctx, tab: "look", title: "Look" }, html`
-  <div class="head"><h1>Look</h1></div>
-  <p class="soft">The live view shows your changes as you make them. Visitors don't see them until you save.</p>
-  <form id="look" method="post" action="/manage/look" enctype="multipart/form-data">
-    <h2>Theme</h2>
-    <fieldset class="card themes" aria-label="Theme">${themes.map((t) => html`<label class="theme"><input type="radio" name="theme" value="${t.id}"${t === current && html` checked`}>${raw(thumbnail(t.id, t.colors))}<b>${t.id[0].toUpperCase() + t.id.slice(1)}</b><span class="soft">${t.about}</span></label>`)}</fieldset>
-    <h2>Branding</h2>
-    <div class="card">
+  <div class="head"><h1>Look</h1><span class="soft">Visitors see your changes after you save.</span></div>
+  <form id="look" method="post" action="/manage/look" enctype="multipart/form-data"><div class="modules">
+    <section class="card wide"><h2>Theme</h2>
+      <fieldset class="themes" aria-label="Theme" style="margin:0">${themes.map((t) => html`<label class="theme"><input type="radio" name="theme" value="${t.id}"${t === current && html` checked`}>${raw(thumbnail(t.id, t.colors))}<b>${t.id[0].toUpperCase() + t.id.slice(1)}</b><span class="soft">${t.about}</span></label>`)}</fieldset></section>
+    <section class="card"><h2>Logo</h2>
+      <div class="drop" id="drop"><div class="tiles"><span><img src="${iconFor(values)}" alt="The logo on white"></span><span><img src="${iconFor(values)}" alt="The logo on black"></span></div>
+        <b id="logo-name" role="status">Drop ${values.logo ? "a new" : "your"} logo here, or click to choose</b>
+        <input id="logo" name="logo" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" aria-label="Choose a logo"></div>
+      <p class="hint">PNG, JPEG, WebP or SVG, up to 200 KB. It's also the icon in the browser tab.</p>
+      ${values.logo && checkbox("removeLogo", false, "Remove my logo and use the Uplight icon")}</section>
+    <section class="card"><h2>Name</h2>
       <div class="field"><label for="title">Name</label><input id="title" name="title" value="${values.title}" maxlength="80" required></div>
       <div class="field"><label for="description">Description</label><input id="description" name="description" value="${values.description}" maxlength="300"></div>
-      <div class="field"><label for="logo">Logo</label>${values.logo && html`<img class="logo-now" src="/brand/logo?v=${values.logo}" alt="Current logo">`}
-        <input id="logo" name="logo" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml">
-        <p class="hint">PNG, JPEG, WebP or SVG, up to 200 KB. It becomes the icon in the browser tab and here in the manager. A new logo appears after you save.</p>
-        ${values.logo && checkbox("removeLogo", false, "Remove the logo")}</div>
-      <div class="field"><span class="name">Brand color</span>${checkbox("useAccent", values.accent, "Use my own color for buttons and links")}
-        <input type="color" name="accent" aria-label="Brand color" value="${values.accent || "#1f4e8c"}"></div>
-      <div class="field"><label for="home">Your website (optional)</label><input id="home" name="home" type="url" value="${values.home}" placeholder="https://example.com/"><p class="hint">Your name and logo link here.</p></div>
-      <div class="field"><label for="footer">Footer text (optional)</label><input id="footer" name="footer" value="${values.footer}" maxlength="300"></div>
-      ${checkbox("poweredBy", values.poweredBy, "Show \"Powered by Uplight\" in the footer")}
-      ${checkbox("manageLink", values.manageLink, "Show a Manage link in the footer")}
-    </div>
-    <h2>Time zone</h2>
-    <div class="card"><label for="timezone">Time zone</label><select id="timezone" name="timezone">${[...new Set(["UTC", values.timezone, ...Intl.supportedValuesOf("timeZone")])].map((z) => html`<option${z === values.timezone && html` selected`}>${z}</option>`)}</select>
-      <p class="hint">Used for every time on the status page and here. Daily history bars always run midnight to midnight UTC.</p></div>
-    <h2>Custom CSS</h2>
-    <div class="card"><label for="css">CSS</label><textarea id="css" name="css" class="code" rows="12" spellcheck="false" maxlength="20000" placeholder=":root {&#10;  --radius: 0;&#10;}">${values.css}</textarea>
-      <p class="hint">Runs after the theme, so it overrides anything, in light and dark mode alike. For a color, light-dark(a, b) sets the light one and then the dark one. These variables work in every theme:</p>
-      <div class="scroll"><table style="margin-top:14px"><thead><tr><th>Variable</th><th>What it sets</th><th>In this theme</th><th></th></tr></thead><tbody>
+      <div class="field"><label for="home">Your website (optional)</label><input id="home" name="home" type="url" value="${values.home}" placeholder="https://example.com/"><p class="hint">Your name and logo link here.</p></div></section>
+    <section class="card"><h2>Color</h2>
+      ${checkbox("useAccent", values.accent, "Use my own color for buttons")}
+      <input type="color" name="accent" aria-label="Brand color" value="${values.accent || "#1f4e8c"}" style="margin-top:8px"></section>
+    <section class="card"><h2>Footer</h2>
+      <div class="field"><label for="footer">Text (optional)</label><input id="footer" name="footer" value="${values.footer}" maxlength="300"></div>
+      ${checkbox("poweredBy", values.poweredBy, "Show \"Powered by Uplight\"")}
+      ${checkbox("manageLink", values.manageLink, "Show a Manage link")}</section>
+    <section class="card"><h2>Time zone</h2><select id="timezone" name="timezone" aria-label="Time zone">${[...new Set(["UTC", values.timezone, ...Intl.supportedValuesOf("timeZone")])].map((z) => html`<option${z === values.timezone && html` selected`}>${z}</option>`)}</select>
+      <div class="zone" id="zone" hidden><span></span><button type="button" class="small">Use my time zone</button></div>
+      <p class="hint">Sets when each day in the history starts and ends. Visitors in another time zone see times in their own.</p></section>
+    <details class="card wide fold" id="css-fold"><summary>Custom CSS${values.css && html` <span class="soft">In use</span>`}</summary>
+      <div class="css"><div><label for="css">CSS</label><textarea id="css" name="css" class="code" spellcheck="false" maxlength="20000" placeholder=":root {&#10;  --radius: 0;&#10;}">${values.css}</textarea>
+        <p class="hint">Runs after the theme, so it overrides anything. For a color, light-dark(a, b) sets the light one, then the dark one.</p></div>
+      <div><p class="name" style="margin-bottom:6px">Variables</p><div class="vars"><table><thead><tr><th>Variable</th><th>In this theme</th><th></th></tr></thead><tbody>
       ${VARIABLES.map(([name, about]) => {
         const value = current.values[name];
-        return html`<tr data-name="${name}" data-values="${JSON.stringify(Object.fromEntries(themes.map((t) => [t.id, t.values[name]])))}"><td><code>${name}</code></td><td>${about}</td><td><span class="swatch"${isColor(value) && html` style="background:${value}"`}></span><code class="value">${value}</code></td><td><button type="button" class="small insert" aria-label="Insert ${name}">Insert</button></td></tr>`;
+        return html`<tr data-name="${name}" data-values="${JSON.stringify(Object.fromEntries(themes.map((t) => [t.id, t.values[name]])))}"><td><code>${name}</code><br><span class="soft">${about}</span></td><td><span class="swatch"${isColor(value) && html` style="background:${value}"`}></span><code class="value">${value}</code></td><td><button type="button" class="small insert" aria-label="Insert ${name}">Insert</button></td></tr>`;
       })}</tbody></table></div>
-      <p class="hint" style="margin-top:12px">Useful classes: <code>.brand</code> <code>.logo</code> <code>.headline</code> <code>.site</code> <code>.name</code> <code>.state</code> <code>.days</code> <code>.notice</code> <code>.incident</code> <code>.button</code> <code>.foot</code>. The page's <code>body</code> also has a class for the overall status: <code>up</code>, <code>partial</code>, <code>down</code>, <code>maintenance</code>, <code>delayed</code> or <code>pending</code>.</p></div>
-    <div class="save actions"><button class="primary">Save</button><span class="soft" id="unsaved" role="status"></span></div>
+      <p class="hint" style="margin-top:12px">Classes: <code>.brand</code> <code>.logo</code> <code>.headline</code> <code>.site</code> <code>.name</code> <code>.state</code> <code>.chart</code> <code>.days</code> <code>.pop</code> <code>.notice</code> <code>.incident</code> <code>.button</code> <code>.foot</code>. The <code>body</code> has one for the overall status: <code>up</code>, <code>partial</code>, <code>down</code>, <code>maintenance</code>, <code>delayed</code> or <code>pending</code>.</p></div></div></details>
+    </div><div class="save actions" id="save"><button class="primary">Save changes</button></div>
   </form>`);
+}
+
+export function dataPage(ctx, { sites, counts, values, today, removed }) {
+  const stat = (n, one, many) => html`<div><b>${n}</b><span class="soft">${n === 1 ? one : many}</span></div>`;
+  const toast = removed > 0 && `Removed ${removed} ${removed === 1 ? "day" : "days"} of data.`;
+  return shell({ ...ctx, ...(toast && { toast }), tab: "data", title: "Data" }, html`
+  <div class="head"><h1>Data</h1><a class="button" href="/manage/data/export">Download everything</a></div>
+  <div class="modules">
+    <section class="card wide"><div class="stats">${stat(counts.days, "day of history", "days of history")}${stat(counts.incidents, "incident", "incidents")}${stat(counts.requests, "request", "requests")}</div></section>
+    ${sites.map((site) => html`<section class="card"><div class="site-card" style="max-width:none"><div class="row"><span class="name">${site.name}</span><span class="soft">${site.uptime}</span></div></div>
+      <div class="strip" data-site="${site.id}" role="img" aria-label="${site.uptime} uptime over ${site.period}. ${site.removedNote}">${site.days.map((d) => html`<i class="${d.status}" data-day="${d.text}" data-tip="${[d.label, ...(d.info ? d.info.split("; ") : [])].join("\n")}"${d.cut && html` style="--ok:${d.ok}%"`}></i>`)}</div>
+      <p class="hint">${site.removedNote || "Click a day to pick it below. Shift-click another for a range."}</p></section>`)}
+    <section class="card wide" id="remove"><h2>Remove data</h2>
+      <p class="soft">Days you remove stay on the status page as empty outlines marked "data removed", so visitors can tell something was there. They no longer count toward uptime.</p>
+      <form method="post" action="/manage/data"><div class="two">
+        <div class="field"><label for="site">Site</label><select id="site" name="site" required><option value="">Choose a site</option>${sites.map((s) => html`<option value="${s.id}"${s.id === values.site && html` selected`}>${s.name}</option>`)}<option value="*"${values.site === "*" && html` selected`}>All sites</option></select></div>
+        <div class="field"><label for="from">First day</label><input id="from" name="from" type="date" value="${values.from}" max="${today}" required></div>
+        <div class="field"><label for="to">Last day</label><input id="to" name="to" type="date" value="${values.to}" max="${today}" required></div></div>
+        ${checkbox("incidents", values.incidents, "Also remove incidents that started on those days")}
+        ${checkbox("sure", false, "I understand this can't be undone")}
+        <p class="hint">Days are in ${ctx.settings.timezone}. To keep a copy first, download everything.</p>
+        <p style="margin:18px 0 0"><button class="danger">Remove data</button></p></form></section>
+  </div>`);
 }
 
 const siteName = (settings, id) => settings.sites.find((s) => s.id === id)?.name ?? `${id} (removed)`;
 
 export function incidentsPage(ctx, incidents, now) {
   const { settings } = ctx;
-  return shell({ ...ctx, tab: "incidents", title: "Incidents" }, html`
+  return shell({ ...ctx, tab: "incidents", title: "Incidents" }, html`<div class="narrow-list">
   <div class="head"><h1>Incidents</h1></div>
   <p class="soft">Uplight opens and closes these by itself. Open one to post an update for visitors or correct the details.</p>
   ${incidents.length === 0 ? html`<div class="card">No incidents yet.</div>` : html`<div class="card list">${incidents.map((i) => html`<div class="item"><div><span class="name">${siteName(settings, i.site_id)}</span> <span class="${!i.ended_at && "down"}">${!i.ended_at && "Ongoing, "}${duration((i.ended_at ?? now) - i.started_at)}</span><br><span class="soft">${i.reason}. ${formatTime(i.started_at, settings.timezone)}</span></div>
-    <a class="button small" href="/manage/incidents/${i.id}" aria-label="Open incident for ${siteName(settings, i.site_id)}">Open</a></div>`)}</div>`}`);
+    <a class="button small" href="/manage/incidents/${i.id}" aria-label="Open incident for ${siteName(settings, i.site_id)}">Open</a></div>`)}</div>`}</div>`);
 }
 
 export function incidentPage(ctx, incident, updates, draft = {}) {
   const { settings } = ctx;
   const tz = settings.timezone;
   const base = `/manage/incidents/${incident.id}`;
-  return shell({ ...ctx, tab: "incidents", title: "Incident" }, html`
+  return shell({ ...ctx, tab: "incidents", title: "Incident" }, html`<div class="narrow-list">
   <div class="head"><h1>${siteName(settings, incident.site_id)}</h1><a href="/manage/incidents">Back to incidents</a></div>
   <form class="card" method="post" action="${base}/updates">
     <div class="field"><label for="message">Post an update</label><textarea id="message" name="message" rows="3" maxlength="1000" required placeholder="We're investigating and will post again soon.">${draft.message}</textarea></div>
@@ -226,25 +298,31 @@ export function incidentPage(ctx, incident, updates, draft = {}) {
     ${incident.ended_at ? html`<div class="field"><label for="ended">Ended</label><input id="ended" name="ended" type="datetime-local" value="${draft.ended ?? toInput(incident.ended_at, tz)}" required></div>` : html`<div class="field"><span class="name">Ended</span><p class="soft">Still ongoing. It closes when the site recovers.</p></div>`}</div>
     <p class="hint" style="margin-bottom:16px">Times are in ${tz}. Editing or removing an incident doesn't change the uptime figures.</p>
     <button>Save details</button></form>
-  ${removeBox("Remove this incident", "It disappears from the status page along with its updates.", `${base}/remove`)}`);
+  ${removeBox("Remove this incident", "It disappears from the status page along with its updates. The day still counts as downtime. To clear that too, use the Data tab.", `${base}/remove`)}</div>`);
 }
 
 export function maintenancePage(ctx, items, now) {
+  const { settings } = ctx;
   const tz = ctx.settings.timezone;
-  return shell({ ...ctx, tab: "maintenance", title: "Maintenance" }, html`
+  return shell({ ...ctx, tab: "maintenance", title: "Maintenance" }, html`<div class="narrow-list">
   <div class="head"><h1>Maintenance</h1><a class="button primary" href="/manage/maintenance/new">Schedule maintenance</a></div>
   <p class="soft">Visitors see the notice right away. During the window, the sites you pick aren't checked, so planned downtime doesn't count against them.</p>
   ${items.length === 0 ? html`<div class="card">Nothing scheduled.</div>` : html`<div class="card list">${items.map((m) => {
     const state = m.ends_at <= now ? "Finished" : m.starts_at <= now ? "In progress" : "Scheduled";
     return html`<div class="item"><div><span class="name">${m.title}</span> ${state}<br><span class="soft">${formatTime(m.starts_at, tz)} to ${formatTime(m.ends_at, tz)}</span></div>
       <div class="actions">${state === "In progress" && html`<form method="post" action="/manage/maintenance/${m.id}/end"><button class="small">End now</button></form>`}<a class="button small" href="/manage/maintenance/${m.id}" aria-label="Edit ${m.title}">Edit</a></div></div>`;
-  })}</div>`}`);
+  })}</div>`}
+  ${settings.sites.length > 0 && html`<h2>Show it on your own websites</h2>
+  <div class="card"><p>Add this line to a website's HTML. A yellow banner then appears at the top of it for maintenance that includes that site, and never for anything else. You choose how early when you schedule it, up to a month ahead.</p>
+    <div class="field"><label for="banner-site">Website</label><select id="banner-site">${settings.sites.map((s) => html`<option value="${s.id}">${s.name}</option>`)}</select></div>
+    <div class="snippet"><code id="banner-code">${`<script src="${ctx.origin}/banner.js" data-sites="${settings.sites[0].id}" defer></script>`}</code><button type="button" class="small" id="banner-copy">Copy</button></div>
+    <p class="hint" style="margin-top:12px">Building something of your own? Read <a href="/status.json" target="_blank">/status.json</a> from any website or app.</p></div>`}</div>`);
 }
 
 export function maintenanceForm(ctx, values, id) {
   const { settings } = ctx;
   const title = id ? "Edit maintenance" : "Schedule maintenance";
-  return shell({ ...ctx, tab: "maintenance", title }, html`
+  return shell({ ...ctx, tab: "maintenance", title }, html`<div class="narrow-list">
   <div class="head"><h1>${title}</h1><a href="/manage/maintenance">Back to maintenance</a></div>
   <form class="card" method="post" action="/manage/maintenance/${id ?? "new"}">
     <div class="field"><label for="title">Title</label><input id="title" name="title" value="${values.title}" maxlength="120" required placeholder="Database upgrade"></div>
@@ -253,30 +331,43 @@ export function maintenanceForm(ctx, values, id) {
     <div class="field"><label for="ends">Ends</label><input id="ends" name="ends" type="datetime-local" value="${values.ends}" required></div></div>
     <p class="hint" style="margin-bottom:16px">Times are in ${settings.timezone}. You can change that under Look.</p>
     <fieldset><legend>Affected sites</legend>${settings.sites.map((s) => html`<label class="choice"><input type="checkbox" name="sites" value="${s.id}"${values.sites.includes(s.id) && html` checked`}>${s.name}</label>`)}
-      <p class="hint">Pick none to show the notice without pausing any checks.</p></fieldset>
+      <p class="hint">Pick none to show the notice on the status page without pausing any checks.</p></fieldset>
+    <div class="field"><label for="lead">Show the banner on those websites</label><select id="lead" name="lead">${LEAD_DAYS.map((days) => html`<option value="${days}"${days === values.lead && html` selected`}>${{ 0: "When it starts", 1: "From 1 day before", 7: "From 1 week before", 14: "From 2 weeks before", 30: "From 1 month before" }[days] ?? `From ${days} days before`}</option>`)}</select>
+      <p class="hint">Only on the affected sites above, and only if they have the banner code from the Maintenance tab.</p></div>
     <button class="primary">Save</button></form>
-  ${id && removeBox("Remove this maintenance", "The notice disappears from the status page.", `/manage/maintenance/${id}/remove`)}`);
+  ${id && removeBox("Remove this maintenance", "The notice disappears from the status page.", `/manage/maintenance/${id}/remove`)}</div>`);
 }
 
-export function requestsPage(ctx, items) {
+const AREA_NAMES = { inbox: "Inbox", archive: "Archive", done: "Done" };
+const AREA_EMPTY = { inbox: "Nothing new. Requests from visitors arrive here.", archive: "Nothing archived. Move requests you want to hold on to here.", done: "Nothing here. Requests you've dealt with go in this area." };
+
+export function requestsPage(ctx, items, area, counts) {
   const { requests, timezone } = ctx.settings;
   const goesTo = [requests.emailTo && `email to ${requests.emailTo}`, requests.webhook && "your webhook"].filter(Boolean).join(" and ");
-  return shell({ ...ctx, tab: "requests", title: "Requests" }, html`
-  <div class="head"><h1>Requests</h1><a class="button" href="/manage/requests/settings">Form and forwarding</a></div>
-  <p class="soft">${!requests.open ? "The request form is off." : goesTo ? `New requests are saved here and sent by ${goesTo}.` : "New requests are saved here. They aren't being sent anywhere else yet."}</p>
-  ${items.length === 0 ? html`<div class="card">No requests yet.</div>` : html`<div class="card list">${items.map((r) => html`<div class="item"><div>
-      <span class="name">${r.about}</span> ${r.done ? html`<span class="soft">Done</span>` : ""}<br>
+  const keep = requests.keepDays[area];
+  const arrives = !requests.open ? "The request form is off." : goesTo ? `New requests arrive here and are sent by ${goesTo}.` : "New requests arrive here. They aren't being sent anywhere else yet.";
+  const about = `${area === "inbox" ? `${arrives} ` : ""}${keep ? `Requests are deleted ${keep} days after they get here.` : "Requests stay until you delete them."}`;
+  return shell({ ...ctx, tab: "requests", title: "Requests" }, html`<div class="narrow-list">
+  <div class="head"><h1>Requests</h1><a class="button" href="/manage/requests/settings">Settings</a></div>
+  <nav class="areas" aria-label="Areas" style="flex-direction:row">${Object.entries(AREA_NAMES).map(([id, name]) => html`<a href="/manage/requests${id !== "inbox" && `?in=${id}`}"${id === area && html` aria-current="page"`}>${name} ${counts[id] || ""}</a>`)}</nav>
+  <p class="soft">${about}</p>
+  ${items.length === 0 ? html`<div class="card">${AREA_EMPTY[area]}</div>` : html`<div class="card list">${items.map((r) => html`<div class="item"><div>
+      <span class="name">${r.about}</span><br>
       <span class="soft">${r.email ? html`<a href="mailto:${r.email}">${r.email}</a>, ` : "No email, "}${formatTime(r.created_at, timezone)}</span>
-      <p class="text" style="margin:8px 0 0">${r.message}</p>${r.problem && html`<p class="down" style="margin:8px 0 0">Not forwarded: ${r.problem}</p>`}</div>
-    <form class="actions" method="post" action="/manage/requests/${r.id}"><button class="small" name="action" value="${r.done ? "reopen" : "done"}">${r.done ? "Reopen" : "Mark done"}</button><button class="small danger" name="action" value="remove">Delete</button></form></div>`)}</div>`}`);
+      <p class="text" style="margin:8px 0 0">${r.message}</p>${r.problem && html`<p class="down" style="margin:8px 0 0">Not forwarded: ${r.problem}</p>`}
+      ${keep > 0 && html`<p class="soft" style="margin:8px 0 0">Deletes ${formatTime(Math.max(r.moved_at, r.created_at) + keep * DAY_MS, timezone).split(",")[0]}</p>`}</div>
+    <form class="actions" method="post" action="/manage/requests/${r.id}"><input type="hidden" name="from" value="${area}">${Object.entries({ done: "Done", archive: "Archive", inbox: "Back to inbox" }).filter(([id]) => id !== area).map(([id, label]) => html`<button class="small" name="action" value="${id}">${label}</button>`)}<button class="small danger" name="action" value="remove">Delete</button></form></div>`)}</div>`}</div>`);
 }
 
 export function requestSettingsPage(ctx, values) {
-  return shell({ ...ctx, tab: "requests", title: "Form and forwarding" }, html`
-  <div class="head"><h1>Form and forwarding</h1><a href="/manage/requests">Back to requests</a></div>
+  return shell({ ...ctx, tab: "requests", title: "Request settings" }, html`<div class="narrow-list">
+  <div class="head"><h1>Request settings</h1><a href="/manage/requests">Back to requests</a></div>
   <form method="post" action="/manage/requests/settings">
     <div class="card">${checkbox("open", values.open, "Show the \"Submit a request\" button on the status page")}
-      <p class="hint">Requests are always saved here. A hidden field, a timer and a limit per visitor keep most spam out.</p></div>
+      <p class="hint">A hidden field, a timer and a limit per visitor keep most spam out.</p></div>
+    <h2>Delete automatically</h2>
+    <div class="card"><div class="two">${Object.entries(AREA_NAMES).map(([area, name]) => html`<div class="field"><label for="keep-${area}">${name}</label><select id="keep-${area}" name="keep-${area}">${KEEP_DAYS.map((days) => html`<option value="${days}"${days === values.keepDays[area] && html` selected`}>${days ? `After ${days} days` : "Never"}</option>`)}</select></div>`)}</div>
+      <p class="hint">Counted from the day a request arrives in that area.</p></div>
     <h2>Send by email</h2>
     <div class="card"><p class="soft">Uses Cloudflare's email service. The From address must be on a domain you've set up under Email in the Cloudflare dashboard. The To address must be one of your verified destination addresses there.</p>
       <div class="two"><div class="field"><label for="emailTo">To</label><input id="emailTo" name="emailTo" type="email" value="${values.emailTo}" placeholder="you@example.com"></div>
@@ -286,7 +377,7 @@ export function requestSettingsPage(ctx, values) {
     <div class="card"><label for="webhook">Webhook address</label><input id="webhook" name="webhook" type="url" value="${values.webhook}" placeholder="https://">
       <p class="hint">Works with Discord, Slack, Zapier, Make, n8n or another Cloudflare Worker. Each request is sent as JSON.</p></div>
     <div class="save actions"><button class="primary" name="action" value="save">Save</button><button name="action" value="test">Save and send a test</button></div>
-  </form>`);
+  </form></div>`);
 }
 
 export const notFoundPage = (ctx) => shell({ ...ctx, title: "Not found" }, html`<h1>Not found</h1><p style="margin-top:12px">That page doesn't exist, or the item was removed. <a href="/manage">Go to sites</a></p>`);

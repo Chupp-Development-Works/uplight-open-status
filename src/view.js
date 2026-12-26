@@ -1,5 +1,5 @@
 import { DAY_MS, HISTORY_DAYS } from "./store.js";
-import { duration, formatRange, formatTime } from "./time.js";
+import { dayOf, dayToText, duration, formatRange, formatTime } from "./time.js";
 
 const DELAYED_AFTER_MS = 5 * 60_000;
 const BAD_DAY = 0.05; // A day with 5% downtime or more is shown as down.
@@ -16,7 +16,9 @@ const HEADLINES = {
 const ONE_SITE = { up: "is up", down: "is down" };
 const SITE_TEXT = { up: "Up", down: "Down", maintenance: "Maintenance", pending: "Checking" };
 
-const dateText = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+const INCIDENTS_SHOWN = 20;
+const dateText = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+const longDate = new Intl.DateTimeFormat("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
 
 // Rounds down, so a site with any downtime never shows 100%.
 export const percent = (total, down) =>
@@ -91,28 +93,77 @@ export const buildBrand = (settings) => ({
   requestsOpen: settings.requests.open,
 });
 
-export function buildView(settings, data, now) {
+const MARKED = "data removed";
+
+// What one day looks like for one site.
+function describeDay(counts, date) {
+  const [total, down, removed] = counts ?? [0, 0];
+  if (!total) return removed ? { status: "removed", ok: 0, label: `${date}: ${MARKED}` } : { status: "none", ok: 0, label: `${date}: no data` };
+  // Any downtime takes up at least a quarter of the bar, so it can be seen.
+  const ok = down === 0 ? 100 : Math.min(75, Math.floor((1 - down / total) * 100));
+  const status = down === 0 ? "up" : down / total >= BAD_DAY ? "down" : "partial";
+  return { status, ok, label: `${date}: ${percent(total, down)} uptime${removed ? `, some ${MARKED}` : ""}` };
+}
+
+function describeIncident(i, names, updates, settings, now) {
   const time = (ms) => formatTime(ms, settings.timezone);
-  const today = Math.floor(now / DAY_MS);
+  return {
+    site: names.get(i.site_id),
+    reason: plainReason(i.reason),
+    startedAt: i.started_at,
+    endedAt: i.ended_at ?? "",
+    started: time(i.started_at),
+    ended: i.ended_at ? time(i.ended_at) : "",
+    when: i.ended_at ? formatRange(i.started_at, i.ended_at, settings.timezone) : time(i.started_at),
+    duration: duration((i.ended_at ?? now) - i.started_at),
+    ongoing: i.ended_at === null,
+    href: `/day/${dayToText(dayOf(i.started_at, settings.timezone))}`,
+    updates: updates.filter((u) => u.incident_id === i.id).map((u) => ({ at: u.posted_at, time: time(u.posted_at), message: u.message })),
+  };
+}
+
+const visibleIncidents = (data, names, now) =>
+  data.incidents.filter((i) => names.has(i.site_id) && (i.ended_at ?? now) > now - HISTORY_DAYS * DAY_MS);
+
+export function buildSites(settings, data, now) {
+  const today = dayOf(now, settings.timezone);
   const calendar = Array.from({ length: HISTORY_DAYS }, (_, i) => {
     const day = today - HISTORY_DAYS + 1 + i;
-    return { date: dateText.format(day * DAY_MS), record: data.days.get(day) };
+    return { day, date: dateText.format(day * DAY_MS), text: dayToText(day), record: data.days.get(day) };
   });
+  const names = new Map(settings.sites.map((s) => [s.id, s.name]));
+  // "site day" -> what happened, for the pop-up on each bar.
+  const happened = new Map();
+  for (const i of visibleIncidents(data, names, now)) {
+    const text = `${plainReason(i.reason)}, ${i.ended_at ? duration(i.ended_at - i.started_at) : "still ongoing"}`;
+    const last = dayOf(i.ended_at ?? now, settings.timezone);
+    for (let day = Math.max(today - HISTORY_DAYS + 1, dayOf(i.started_at, settings.timezone)); day <= last; day++) {
+      const key = `${i.site_id} ${day}`;
+      happened.set(key, [...(happened.get(key) ?? []), text]);
+    }
+  }
 
-  const sites = settings.sites.map((site) => {
+  return settings.sites.map((site) => {
     const state = data.sites[site.id];
     const status = state?.status ?? "pending";
     let total = 0;
     let down = 0;
-    const days = calendar.map(({ date, record }) => {
+    let removed = 0;
+    const days = calendar.map(({ day, date, text, record }) => {
       const counts = record?.[site.id];
-      if (!counts) return { date, status: "none", ok: 0, label: `${date}: no data` };
-      total += counts[0];
-      down += counts[1];
-      // Any downtime takes up at least a quarter of the bar, so it can be seen.
-      const ok = counts[1] === 0 ? 100 : Math.min(75, Math.floor((1 - counts[1] / counts[0]) * 100));
-      const dayStatus = counts[1] === 0 ? "up" : counts[1] / counts[0] >= BAD_DAY ? "down" : "partial";
-      return { date, status: dayStatus, ok, label: `${date}: ${percent(counts[0], counts[1])} uptime` };
+      total += counts?.[0] ?? 0;
+      down += counts?.[1] ?? 0;
+      if (counts?.[2]) removed++;
+      const described = describeDay(counts, date);
+      return {
+        ...described,
+        date,
+        text,
+        cut: described.ok > 0 && described.ok < 100,
+        href: described.status === "none" ? "" : `/day/${text}`,
+        info: happened.get(`${site.id} ${day}`)?.join("; ") ?? "",
+        last: day === today,
+      };
     });
     // A new site shouldn't claim 90 days of uptime on its first day.
     const first = days.findIndex((d) => d.status !== "none");
@@ -125,32 +176,77 @@ export function buildView(settings, data, now) {
       statusText: SITE_TEXT[status],
       ...flags(status, ["up", "down", "maintenance", "pending"]),
       uptime: total ? percent(total, down) : "No data",
+      summary: total ? `${percent(total, down)} uptime over ${covered === 1 ? "1 day" : `${covered} days`}` : "No uptime data yet",
       period: covered === 1 ? "1 day" : `${covered} days`,
       response: status === "up" && state.ms !== null ? `${state.ms} ms` : "",
       days,
+      removedNote: removed ? `Data removed from ${removed === 1 ? "1 day" : `${removed} days`}` : "",
       chart: buildChart(state?.recent) ?? false,
     };
   });
+}
 
+// One day in detail, or null if it's outside the history.
+export function buildDay(settings, data, day, now) {
+  const today = dayOf(now, settings.timezone);
+  if (!(day <= today && day > today - HISTORY_DAYS)) return null;
   const names = new Map(settings.sites.map((s) => [s.id, s.name]));
-  const incidents = data.incidents
-    .filter((i) => names.has(i.site_id) && (i.ended_at ?? now) > now - HISTORY_DAYS * DAY_MS)
-    .map((i) => ({
-      site: names.get(i.site_id),
-      reason: plainReason(i.reason),
-      started: time(i.started_at),
-      ended: i.ended_at ? time(i.ended_at) : "",
-      when: i.ended_at ? formatRange(i.started_at, i.ended_at, settings.timezone) : `Since ${time(i.started_at)}`,
-      duration: duration((i.ended_at ?? now) - i.started_at),
-      ongoing: i.ended_at === null,
-      updates: data.updates
-        .filter((u) => u.incident_id === i.id)
-        .map((u) => ({ time: time(u.posted_at), message: u.message })),
-    }));
+  const record = data.days.get(day);
+  const incidents = visibleIncidents(data, names, now)
+    .filter((i) => dayOf(i.started_at, settings.timezone) <= day && dayOf(i.ended_at ?? now, settings.timezone) >= day)
+    .map((i) => describeIncident(i, names, data.updates, settings, now));
+  return {
+    ...buildBrand(settings),
+    day: longDate.format(day * DAY_MS),
+    isToday: day === today,
+    sites: settings.sites.map((site) => {
+      const counts = record?.[site.id];
+      const { status, ok, label } = describeDay(counts, "");
+      const text = label.slice(2);
+      return { name: site.name, status, ok, cut: ok > 0 && ok < 100, summary: text[0].toUpperCase() + text.slice(1) };
+    }),
+    incidents,
+    earlier: day - 1 > today - HISTORY_DAYS ? `/day/${dayToText(day - 1)}` : "",
+    later: day < today ? `/day/${dayToText(day + 1)}` : "",
+  };
+}
+
+// What other websites can read: /status.json, and the banner script that uses it.
+export function buildFeed(settings, data, now, url) {
+  const names = new Map(settings.sites.map((s) => [s.id, s.name]));
+  const sites = settings.sites.map((s) => ({ id: s.id, name: s.name, status: data.sites[s.id]?.status ?? "pending" }));
+  return {
+    title: settings.title,
+    url,
+    status: overallStatus(sites, data.checkedAt, now),
+    checkedAt: data.checkedAt && new Date(data.checkedAt).toISOString(),
+    sites,
+    maintenance: data.maintenance.map((m) => ({
+      id: m.id,
+      title: m.title,
+      details: m.details,
+      startsAt: new Date(m.starts_at).toISOString(),
+      endsAt: new Date(m.ends_at).toISOString(),
+      bannerFrom: new Date(m.starts_at - m.lead_days * DAY_MS).toISOString(),
+      active: m.starts_at <= now,
+      sites: JSON.parse(m.site_ids).filter((id) => names.has(id)).map((id) => ({ id, name: names.get(id) })),
+    })),
+  };
+}
+
+export function buildView(settings, data, now) {
+  const time = (ms) => formatTime(ms, settings.timezone);
+  const sites = buildSites(settings, data, now);
+  const names = new Map(settings.sites.map((s) => [s.id, s.name]));
+  const incidents = visibleIncidents(data, names, now)
+    .slice(0, INCIDENTS_SHOWN)
+    .map((i) => describeIncident(i, names, data.updates, settings, now));
 
   const maintenance = data.maintenance.map((m) => ({
     title: m.title,
     details: m.details,
+    startsAt: m.starts_at,
+    endsAt: m.ends_at,
     starts: time(m.starts_at),
     ends: time(m.ends_at),
     when: formatRange(m.starts_at, m.ends_at, settings.timezone),
@@ -166,6 +262,7 @@ export function buildView(settings, data, now) {
     status,
     headline: sites.length === 1 && ONE_SITE[status] ? `${sites[0].name} ${ONE_SITE[status]}` : HEADLINES[status],
     ...flags(status, Object.keys(HEADLINES)),
+    updatedAt: data.checkedAt ?? "",
     updated: data.checkedAt ? time(data.checkedAt) : "",
     historyDays: HISTORY_DAYS,
     sites,
