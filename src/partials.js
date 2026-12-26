@@ -57,8 +57,8 @@ a{color:inherit;text-decoration-color:color-mix(in srgb,currentColor 40%,transpa
 .name{font-weight:600;overflow-wrap:anywhere}
 .state{white-space:nowrap;font-weight:600;display:inline-flex;align-items:center;gap:.5em}.state::before{content:"";width:.6em;height:.6em;border-radius:50%;background:currentColor}
 .state.up{color:var(--up)}.state.down{color:var(--down)}.state.pending,.state.maintenance{color:var(--soft)}
-.days{display:flex;align-items:flex-end;gap:3px;height:var(--bar-height)}
-.days>*{flex:1;height:100%;min-width:1px;border-radius:2px;background:linear-gradient(to top,var(--up) var(--ok,100%),var(--down) 0)}
+.days{display:flex;align-items:flex-end;gap:min(3px,.3%);height:var(--bar-height)}
+.days>*{flex:1 1 0;height:100%;min-width:0;border-radius:2px;background:linear-gradient(to top,var(--up) var(--ok,100%),var(--down) 0)}
 .days>.down:not([style]){background:var(--down)}
 .days>i,.days>.none{height:3px;background:var(--none)}
 .days>.removed{background:none;box-shadow:inset 0 0 0 1px var(--soft)}
@@ -67,7 +67,6 @@ a{color:inherit;text-decoration-color:color-mix(in srgb,currentColor 40%,transpa
 .pop p+p{margin-top:4px}.pop .day{font-weight:600;font-size:1.05rem}.pop .is{display:flex;align-items:center;gap:8px}.pop .is::before{content:"";flex:none;width:10px;height:10px;border-radius:3px;background:var(--mark)}.pop .is.removed::before{background:none;box-shadow:inset 0 0 0 1.5px currentColor}.pop::after{content:"";position:absolute;left:var(--tail);bottom:-5px;width:12px;height:12px;margin-left:-6px;background:inherit;rotate:45deg}.pop.below::after{bottom:auto;top:-5px}time[data-note]{cursor:help;text-decoration:underline dotted;text-underline-offset:.22em}.pop a{pointer-events:auto;display:inline-block;margin-top:8px;font-weight:600}
 h3 a{text-decoration-color:transparent}
 html{scrollbar-color:var(--none) transparent}
-@media(max-width:600px){.days{gap:1px}}
 .axis{display:flex;justify-content:space-between;gap:16px;color:var(--soft);font-size:.875rem;margin-top:8px}
 .chart svg{display:block;width:100%;height:72px;border-bottom:1px solid var(--line)}
 .chart .line{fill:none;stroke:var(--up);stroke-width:2;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
