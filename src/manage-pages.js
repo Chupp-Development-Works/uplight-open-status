@@ -10,6 +10,7 @@ import { VARIABLES } from "./variables.js";
 
 const MESSAGES = {
   saved: "Saved. Visitors see it within a minute.",
+  "saved-alerts": "Saved.",
   removed: "Removed.",
   "to-done": "Moved to Done.",
   "to-archive": "Moved to Archive.",
@@ -115,7 +116,7 @@ const page = (title, body, icon = "/favicon.ico") => html`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex"><link rel="icon" href="${icon}"><title>${title}: Uplight</title>${CSS}</head><body>${body}</body></html>`;
 
-const TABS = [["sites", "/manage", "Sites"], ["incidents", "/manage/incidents", "Incidents"], ["maintenance", "/manage/maintenance", "Maintenance"], ["requests", "/manage/requests", "Requests"], ["data", "/manage/data", "Data"], ["look", "/manage/look", "Look"]];
+const TABS = [["sites", "/manage", "Sites"], ["incidents", "/manage/incidents", "Incidents"], ["maintenance", "/manage/maintenance", "Maintenance"], ["alerts", "/manage/alerts", "Alerts"], ["requests", "/manage/requests", "Requests"], ["data", "/manage/data", "Data"], ["look", "/manage/look", "Look"]];
 
 const problemNote = (problem) => problem && html`<p class="note bad" role="alert">${problem}</p>`;
 
@@ -249,7 +250,6 @@ export function lookPage(ctx, values, themes) {
       <input type="color" name="accent" aria-label="Brand color" value="${values.accent || "#1f4e8c"}" style="margin-top:8px"></section>
     <section class="card"><h2>Footer</h2>
       <div class="field"><label for="footer">Text (optional)</label><input id="footer" name="footer" value="${values.footer}" maxlength="300"></div>
-      ${checkbox("poweredBy", values.poweredBy, "Show \"Powered by Uplight\"")}
       ${checkbox("manageLink", values.manageLink, "Show a Manage link")}</section>
     <section class="card"><h2>Time zone</h2><select id="timezone" name="timezone" aria-label="Time zone">${[...new Set(["UTC", values.timezone, ...Intl.supportedValuesOf("timeZone")])].map((z) => html`<option${z === values.timezone && html` selected`}>${z}</option>`)}</select>
       <div class="zone" id="zone" hidden><span></span><button type="button" class="small">Use my time zone</button></div>
@@ -359,6 +359,30 @@ export function maintenanceForm(ctx, values, id) {
   ${id && removeBox("Remove this maintenance", "The notice disappears from the status page.", `/manage/maintenance/${id}/remove`)}</div>`);
 }
 
+const TOLD = ["Not sent", "Sent when it went down", "Sent", "Not sent", "Sent when it went down"]; // By `told`. See alerts.js.
+
+export function alertsPage(ctx, values, incidents, on) {
+  const { settings } = ctx;
+  // Someone who set up email for requests most likely wants the same here.
+  const offer = !values.emailTo && !values.webhook && settings.requests.emailTo;
+  return shell({ ...ctx, tab: "alerts", title: "Alerts" }, html`<div class="narrow-list">
+  <div class="head"><h1>Alerts</h1><span class="state ${on ? "up" : "pending"}">${on ? "On" : "Off"}</span></div>
+  <p class="soft">Get a message when a site goes down. That's after two failed checks in a row, so within about two minutes. If several go down together, you get one message.</p>
+  <form method="post" action="/manage/alerts">
+    <h2>Discord or another webhook</h2>
+    <div class="card"><label for="webhook">Webhook address</label><input id="webhook" name="webhook" type="url" value="${values.webhook}" placeholder="https://discord.com/api/webhooks/...">
+      <p class="hint">In Discord, open the channel's settings, then Integrations, then Webhooks. Make one and copy its address. Slack, Zapier, Make and n8n work too. Keep the address private, because anyone who has it can post there.</p></div>
+    <h2>Email</h2>
+    <div class="card"><div class="two"><div class="field"><label for="emailTo">To</label><input id="emailTo" name="emailTo" type="email" value="${offer ? settings.requests.emailTo : values.emailTo}" placeholder="you@example.com"></div>
+      <div class="field"><label for="emailFrom">From</label><input id="emailFrom" name="emailFrom" type="email" value="${offer ? settings.requests.emailFrom : values.emailFrom}" placeholder="status@yourdomain.com"></div></div>
+      <p class="hint">${offer ? "Filled in from your request settings. Save to use it here too. " : ""}Needs Cloudflare email on your own domain. <a href="https://github.com/Chupp-Development-Works/uplight-open-status#send-requests-by-email" target="_blank" rel="noopener">Step-by-step setup</a></p></div>
+    <div class="card" style="margin-top:18px">${checkbox("recovery", values.recovery, "Also tell me when a site is back up")}</div>
+    <div class="save actions"><button class="primary" name="action" value="save">Save</button><button name="action" value="test">Save and send a test</button></div></form>
+  <h2>Recent incidents</h2>
+  <div id="live-alerts" data-live>${incidents.length === 0 ? html`<div class="card">No incidents yet.</div>` : html`<div class="card list">${incidents.map((i) => html`<div class="item"><div><span class="name">${siteName(settings, i.site_id)}</span><br><span class="soft">${formatTime(i.started_at, settings.timezone)}</span></div>
+    <span class="${i.alert_problem ? "down" : "soft"}">${i.alert_problem ? `${i.told % 3 ? "Partly sent" : "Not sent"}: ${i.alert_problem}` : TOLD[i.told]}</span></div>`)}</div>`}</div></div>`);
+}
+
 const AREA_NAMES = { inbox: "Inbox", archive: "Archive", done: "Done" };
 const AREA_EMPTY = { inbox: "Nothing new. Requests from visitors arrive here.", archive: "Nothing archived. Move requests you want to hold on to here.", done: "Nothing here. Requests you've dealt with go in this area." };
 
@@ -419,7 +443,7 @@ export function requestSettingsPage(ctx, values) {
     <div class="card"><div class="two">${Object.entries(AREA_NAMES).map(([area, name]) => html`<div class="field"><label for="keep-${area}">${name}</label><select id="keep-${area}" name="keep-${area}">${KEEP_DAYS.map((days) => html`<option value="${days}"${days === values.keepDays[area] && html` selected`}>${days ? `After ${days} days` : "Never"}</option>`)}</select></div>`)}</div>
       <p class="hint">Counted from the day a request arrives in that area.</p></div>
     <h2>Send by email</h2>
-    <div class="card"><p class="soft">Free with your own Cloudflare account. <strong>To</strong> is where you read your mail, and has to be a verified destination address in Cloudflare. <strong>From</strong> can be any address on a domain with Cloudflare email turned on, such as status@yourdomain.com. It doesn't need a mailbox. <a href="https://github.com/TheDrDano/uplight-open-status#send-requests-by-email" target="_blank" rel="noopener">Step-by-step setup</a></p>
+    <div class="card"><p class="soft">Free with your own Cloudflare account. <strong>To</strong> is where you read your mail, and has to be a verified destination address in Cloudflare. <strong>From</strong> can be any address on a domain with Cloudflare email turned on, such as status@yourdomain.com. It doesn't need a mailbox. <a href="https://github.com/Chupp-Development-Works/uplight-open-status#send-requests-by-email" target="_blank" rel="noopener">Step-by-step setup</a></p>
       <div class="two"><div class="field"><label for="emailTo">To</label><input id="emailTo" name="emailTo" type="email" value="${values.emailTo}" placeholder="you@example.com"></div>
       <div class="field"><label for="emailFrom">From</label><input id="emailFrom" name="emailFrom" type="email" value="${values.emailFrom}" placeholder="status@yourdomain.com"></div></div>
       <p class="hint">Leave both empty to turn email off. Replies go to the visitor if they gave an address. Emails use Uplight's design, in light and dark.</p></div>

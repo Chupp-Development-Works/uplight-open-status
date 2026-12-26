@@ -13,11 +13,12 @@ export const DEFAULTS = {
   accent: "", // A color like "#1f4e8c". Empty uses the theme's own.
   home: "", // Where your name and logo link to.
   footer: "",
-  poweredBy: true,
   manageLink: true,
   css: "",
   logo: null, // Set by uploading one at /manage.
   requests: { open: true, emailTo: "", emailFrom: "", webhook: "", keepDays: { inbox: 0, archive: 0, done: 30 } },
+  // `address` is where your status page is, so alerts can link to it.
+  alerts: { emailTo: "", emailFrom: "", webhook: "", recovery: true, address: "" },
 };
 
 export const isEmail = (value) => value.length <= 200 && /^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]+$/.test(value);
@@ -80,8 +81,8 @@ export function validateConfig(config, themes) {
   const fail = (message) => {
     throw new Error(`uplight.config.js: ${message}`);
   };
-  const settings = { ...DEFAULTS, ...config, requests: { ...DEFAULTS.requests, ...config.requests } };
-  const problem = lookProblem(settings, themes) ?? requestsProblem(settings.requests);
+  const settings = { ...DEFAULTS, ...config, requests: { ...DEFAULTS.requests, ...config.requests }, alerts: { ...DEFAULTS.alerts, ...config.alerts } };
+  const problem = lookProblem(settings, themes) ?? requestsProblem(settings.requests) ?? requestsProblem(settings.alerts);
   if (problem) fail(problem);
   if (!Array.isArray(settings.sites)) fail("sites must be a list");
   if (settings.sites.length > MAX_SITES) fail(`${settings.sites.length} sites listed, the limit is ${MAX_SITES}`);

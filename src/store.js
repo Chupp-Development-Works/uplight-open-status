@@ -34,7 +34,7 @@ async function createTables(db) {
   const results = await db.batch([
     db.prepare("CREATE TABLE IF NOT EXISTS state (id INTEGER PRIMARY KEY, checked_at INTEGER NOT NULL, sites TEXT NOT NULL)"),
     db.prepare("CREATE TABLE IF NOT EXISTS days (day INTEGER PRIMARY KEY, sites TEXT NOT NULL)"),
-    db.prepare("CREATE TABLE IF NOT EXISTS incidents (id INTEGER PRIMARY KEY, site_id TEXT NOT NULL, reason TEXT NOT NULL, started_at INTEGER NOT NULL, ended_at INTEGER)"),
+    db.prepare("CREATE TABLE IF NOT EXISTS incidents (id INTEGER PRIMARY KEY, site_id TEXT NOT NULL, reason TEXT NOT NULL, started_at INTEGER NOT NULL, ended_at INTEGER, told INTEGER NOT NULL DEFAULT 0, alert_problem TEXT NOT NULL DEFAULT '')"),
     db.prepare("CREATE TABLE IF NOT EXISTS updates (id INTEGER PRIMARY KEY, incident_id INTEGER NOT NULL, posted_at INTEGER NOT NULL, message TEXT NOT NULL)"),
     db.prepare("CREATE TABLE IF NOT EXISTS maintenance (id INTEGER PRIMARY KEY, title TEXT NOT NULL, details TEXT NOT NULL, starts_at INTEGER NOT NULL, ends_at INTEGER NOT NULL, site_ids TEXT NOT NULL, lead_days INTEGER NOT NULL DEFAULT 7)"),
     db.prepare("CREATE TABLE IF NOT EXISTS settings (id INTEGER PRIMARY KEY, data TEXT NOT NULL)"),
@@ -42,12 +42,19 @@ async function createTables(db) {
     db.prepare("CREATE TABLE IF NOT EXISTS assets (name TEXT PRIMARY KEY, type TEXT NOT NULL, data TEXT NOT NULL) WITHOUT ROWID"),
     db.prepare("CREATE TABLE IF NOT EXISTS activity (id INTEGER PRIMARY KEY, at INTEGER NOT NULL, who TEXT NOT NULL, what TEXT NOT NULL)"),
     db.prepare("CREATE TABLE IF NOT EXISTS logins (ip TEXT PRIMARY KEY, attempts INTEGER NOT NULL, since INTEGER NOT NULL) WITHOUT ROWID"),
-    db.prepare("SELECT name FROM pragma_table_info('requests') UNION SELECT name FROM pragma_table_info('maintenance')"),
+    db.prepare("SELECT name FROM pragma_table_info('requests') UNION SELECT name FROM pragma_table_info('maintenance') UNION SELECT name FROM pragma_table_info('incidents')"),
   ]);
   const has = (column) => results.at(-1).results.some((row) => row.name === column);
   // Columns added after the first release, for installs that predate them.
   if (!has("lead_days")) await db.prepare("ALTER TABLE maintenance ADD COLUMN lead_days INTEGER NOT NULL DEFAULT 7").run();
   if (!has("seen")) await db.prepare("ALTER TABLE requests ADD COLUMN seen INTEGER NOT NULL DEFAULT 0").run();
+  if (!has("told")) {
+    await db.batch([
+      db.prepare("ALTER TABLE incidents ADD COLUMN told INTEGER NOT NULL DEFAULT 0"),
+      db.prepare("ALTER TABLE incidents ADD COLUMN alert_problem TEXT NOT NULL DEFAULT ''"),
+      db.prepare("UPDATE incidents SET told = 3 WHERE ended_at IS NOT NULL"), // Too old to announce.
+    ]);
+  }
   if (!has("code")) {
     const { results: old } = await db.prepare("SELECT id FROM requests").all();
     await db.batch([
@@ -68,7 +75,7 @@ const readSettings = (result, defaults) => {
   if (!result.results[0]) return defaults;
   const saved = JSON.parse(result.results[0].data);
   // Options added in a later version get their default.
-  return { ...defaults, ...saved, requests: { ...defaults.requests, ...saved.requests } };
+  return { ...defaults, ...saved, requests: { ...defaults.requests, ...saved.requests }, alerts: { ...defaults.alerts, ...saved.alerts } };
 };
 
 const SETTINGS = "SELECT data FROM settings WHERE id = 1";

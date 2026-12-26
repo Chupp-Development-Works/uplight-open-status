@@ -34,7 +34,7 @@ export const PARTIALS = {
 
   footer: `<footer class="foot"><div class="foot-in">
     <p>{{footer}}</p>
-    <div class="foot-links">{{#poweredBy}}<a class="out" href="https://github.com/TheDrDano/uplight-open-status">Powered by Uplight</a>{{/poweredBy}}{{#manageLink}}<a href="/manage">Manage</a>{{/manageLink}}{{#requestsOpen}}<a class="button" href="/request">Submit a request</a>{{/requestsOpen}}</div>
+    <div class="foot-links"><a class="out" href="https://github.com/Chupp-Development-Works/uplight-open-status">Powered by Uplight</a>{{#manageLink}}<a href="/manage">Manage</a>{{/manageLink}}{{#requestsOpen}}<a class="button" href="/request">Submit a request</a>{{/requestsOpen}}</div>
   </div></footer>`,
 };
 

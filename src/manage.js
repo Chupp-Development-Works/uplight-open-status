@@ -1,10 +1,11 @@
 import { clearAttempts, countAttempt, createSession, hasAccess, isSignedIn, MIN_PASSWORD_LENGTH, passwordMatches, sessionCookie } from "./auth.js";
+import { TEST_ALERT } from "./alerts.js";
 import { probe } from "./check.js";
 import cloudflareCloud from "./third-party/cloudflare-cloud.png";
 import appJs from "./manage.client.js";
 import { LEAD_DAYS, lookProblem, MAX_SITES, newSiteId, requestsProblem, siteProblem } from "./config.js";
 import * as pages from "./manage-pages.js";
-import { forward } from "./notify.js";
+import { channelsIn, deliver, forward } from "./notify.js";
 import { AREAS, ensureSchema, exportAll, findRequests, loadForPage, loadSettings, loadVersion, logActivity, newCode, removeAsset, removeData, saveAsset, saveSettings } from "./store.js";
 import { dayOf, dayToText, fromInput, textToDay, toInput } from "./time.js";
 import { buildChart, buildSites } from "./view.js";
@@ -119,6 +120,7 @@ export async function handleManage(request, env, { access, defaults, themes, ren
   else if (section === "look" && !id) response = await look(route, save);
   else if (section === "incidents") response = await incidents(route);
   else if (section === "maintenance") response = await maintenance(route);
+  else if (section === "alerts" && !id) response = await alerts({ ...route, env, url }, save);
   else if (section === "data") response = await data({ ...route, defaults, url });
   else if (section === "requests") response = await requests({ ...route, env, url }, save);
   if (isPost) onChange();
@@ -196,7 +198,6 @@ function readLook(form) {
     accent: form.has("useAccent") ? text(form, "accent") : "",
     home: text(form, "home"),
     footer: text(form, "footer"),
-    poweredBy: form.has("poweredBy"),
     manageLink: form.has("manageLink"),
     css: text(form, "css"),
     ...(form.has("removeLogo") && { logo: null }),
@@ -218,10 +219,27 @@ async function look({ log, db, now, settings, ctx, isPost, form, themes }, save)
     await removeAsset(db, "logo");
   }
   await save(values);
-  const labels = { title: "name", description: "description", theme: "theme", timezone: "time zone", accent: "color", home: "website link", footer: "footer text", poweredBy: "footer links", manageLink: "footer links", css: "custom CSS", logo: "logo" };
+  const labels = { title: "name", description: "description", theme: "theme", timezone: "time zone", accent: "color", home: "website link", footer: "footer text", manageLink: "Manage link", css: "custom CSS", logo: "logo" };
   const changed = [...new Set(Object.keys(values).filter((key) => values[key] !== settings[key]).map((key) => labels[key]))];
   if (changed.length) await log(`Changed the ${changed.join(", ")}`);
   return redirect("/manage/look", "saved");
+}
+
+async function alerts({ log, db, env, url, settings, ctx, isPost, form }, save) {
+  const show = async (values, problem, status = 200) => {
+    const { results } = await db.prepare("SELECT id, site_id, started_at, ended_at, told, alert_problem FROM incidents ORDER BY id DESC LIMIT 10").all();
+    return send(pages.alertsPage({ ...ctx, problem }, values, results, channelsIn(settings.alerts) > 0), status);
+  };
+  if (!isPost) return show(settings.alerts);
+  const values = { emailTo: text(form, "emailTo"), emailFrom: text(form, "emailFrom"), webhook: text(form, "webhook"), recovery: form.has("recovery"), address: url.origin };
+  const problem = requestsProblem(values);
+  if (problem) return show(values, problem, 400);
+  await save({ alerts: values });
+  await log(channelsIn(values) ? "Changed the alerts" : "Turned alerts off");
+  if (text(form, "action") !== "test") return redirect("/manage/alerts", "saved-alerts");
+  if (channelsIn(values) === 0) return show(values, "Saved. Add a webhook or an email to send a test.", 400);
+  const problems = await deliver(env, { ...settings, alerts: values }, TEST_ALERT);
+  return problems.length ? show(values, `Saved, but the test failed. ${problems.join(" ")}`, 502) : redirect("/manage/alerts", "sent");
 }
 
 async function data({ log, db, now, settings, ctx, isPost, form, id, action, defaults, url }) {

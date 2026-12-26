@@ -317,3 +317,12 @@ test("request codes are eight characters, mixed, and don't repeat", () => {
   assert.ok(codes.every((code) => CODE.test(code) && /\d/.test(code) && /[A-Z]/.test(code)));
   assert.equal(new Set(codes).size, codes.length);
 });
+
+test("every theme credits Uplight, even for settings saved when that could be turned off", () => {
+  for (const file of readdirSync(new URL("../themes/", import.meta.url)).filter((f) => f.endsWith(".html"))) {
+    const source = readFileSync(new URL(`../themes/${file}`, import.meta.url), "utf8");
+    const settings = { ...DEFAULTS, title: "T", theme: "t", sites: [site("web")], poweredBy: false };
+    const data = { checkedAt: NOW, sites: {}, days: new Map(), incidents: [], updates: [], maintenance: [] };
+    assert.ok(renderStatus({ t: { source } }, settings, buildView(settings, data, NOW)).includes("Powered by Uplight</a>"), file);
+  }
+});

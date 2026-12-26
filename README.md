@@ -6,7 +6,7 @@ An open source status page for your websites and services. Uplight checks each s
 
 It runs as a single Cloudflare Worker with a D1 database and fits in Cloudflare's free plan. Because it doesn't run on your own server, the page stays up when your server goes down.
 
-[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/TheDrDano/uplight-open-status)
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/Chupp-Development-Works/uplight-open-status)
 
 ![The Look tab, with the live view beside it](docs/manage.png)
 
@@ -20,6 +20,7 @@ It runs as a single Cloudflare Worker with a D1 database and fits in Cloudflare'
 - [What visitors see](#what-visitors-see)
 - [Themes](#themes)
 - [Branding and custom CSS](#branding-and-custom-css)
+- [Alerts](#alerts)
 - [Request form and email](#request-form)
 - [Maintenance banner on your own websites](#maintenance-banner-on-your-own-websites)
 - [Set it up from a file instead](#set-it-up-from-a-file-instead)
@@ -39,6 +40,7 @@ It runs as a single Cloudflare Worker with a D1 database and fits in Cloudflare'
 - Gives you a private manager at `/manage` with a live view of the page as you edit
 - Includes seven themes, your own branding, a logo for each site, and custom CSS
 - Shows a maintenance banner on your other websites, only on the ones affected
+- Sends you an alert on Discord, by email or through a webhook when a site goes down, and another when it's back
 - Takes requests from visitors, with spam protection, and forwards them by email or webhook
 
 ## Install
@@ -70,7 +72,7 @@ Every push to your main branch then deploys automatically.
 You need Node.js 22 or newer.
 
 ```sh
-git clone https://github.com/TheDrDano/uplight-open-status
+git clone https://github.com/Chupp-Development-Works/uplight-open-status
 cd uplight-open-status
 npm install
 npx wrangler login
@@ -85,8 +87,9 @@ Everything here is done at `/manage`, with no code.
 1. **Add your sites.** On the **Sites** tab, select **Add a site**. Enter a name and an address, and use **Test now** to check that it answers. The first results can take a few minutes to appear.
 2. **Make it yours.** On the **Look** tab, set your name, logo and time zone, and pick a theme.
 3. **Use your own address.** [Add a domain](#use-your-own-domain), such as `status.example.com`.
-4. **Hear from visitors.** [Send requests to your inbox](#send-requests-by-email), or turn the form off.
-5. **Announce planned work.** Schedule it on the **Maintenance** tab, and [show a banner](#maintenance-banner-on-your-own-websites) on the websites it affects.
+4. **Get alerts.** On the **Alerts** tab, [add a Discord webhook or your email](#alerts).
+5. **Hear from visitors.** [Send requests to your inbox](#send-requests-by-email), or turn the form off.
+6. **Announce planned work.** Schedule it on the **Maintenance** tab, and [show a banner](#maintenance-banner-on-your-own-websites) on the websites it affects.
 
 ## Set up sign-in
 
@@ -131,6 +134,7 @@ Open `/manage` on your status page's address and sign in. **Live view** slides o
 | Sites | Add, edit, reorder and remove sites. **Test now** checks an address before you save it. |
 | Incidents | Post updates for visitors, correct the details, or remove a false alarm. |
 | Maintenance | Announce planned work. The sites you pick aren't checked during that time, so it doesn't count as downtime. |
+| Alerts | Choose where you're told about outages, and see what was sent. |
 | Requests | An inbox for what visitors send, with search and filters. Choose where it's forwarded. |
 | Data | See what's stored, download all of it, or remove some of it. |
 | Look | Change the theme, branding, time zone and CSS. The live view updates as you type, before you save. |
@@ -176,7 +180,7 @@ Pick one on the **Look** tab. All of them fill the screen, work on phones, give 
 
 ## Branding and custom CSS
 
-On the **Look** tab you can set your name, logo, brand color, website link and footer text, and hide the "Powered by Uplight" and Manage links.
+On the **Look** tab you can set your name, logo, brand color, website link and footer text, and hide the Manage link. The "Powered by Uplight" link always shows. It's also how visitors find the source code.
 
 Your logo is also the icon in the browser tab and in the manager. Without one, the Uplight icon is used, and its beam turns green, amber or red to match your status.
 
@@ -214,6 +218,29 @@ For a color, `light-dark(a, b)` sets one value for light mode and one for dark:
 }
 .headline { text-transform: uppercase; }
 ```
+
+## Alerts
+
+Uplight can message you when a site goes down, and again when it's back. Set it up on the **Alerts** tab, with a webhook, email or both, then select **Save and send a test**.
+
+**Discord.** In your server, open the channel's settings, then **Integrations**, then **Webhooks**. Create a webhook, copy its address, and paste it into Uplight.
+
+**Email.** This needs Cloudflare email on your own domain. Follow [Send requests by email](#send-requests-by-email), then enter the same two addresses on the **Alerts** tab.
+
+**Slack, Zapier, Make, n8n or your own Worker.** Paste the webhook address. Alerts arrive as JSON:
+
+```json
+{
+  "text": "A readable summary, for Slack",
+  "content": "The headline, for Discord",
+  "alert": { "headline": "API is down", "down": true, "sites": [{ "name": "API", "status": "down", "detail": "Server error (HTTP 500). Down since Dec 26, 03:12 CST." }] }
+}
+```
+
+- An alert goes out after two failed checks in a row, so a single blip doesn't wake you. That's within about two minutes of the outage starting.
+- If several sites go down together, you get one message about all of them.
+- Sites in maintenance aren't checked, so they don't send alerts.
+- If an alert can't be sent, Uplight tries again every minute until the outage ends, and for an hour after. The **Alerts** tab shows what was sent and any problem.
 
 ## Request form
 
@@ -349,7 +376,7 @@ Your settings and history are in the database, so an update doesn't touch them. 
 - **From the one-click button or a terminal:** in a copy of your repository, run the commands below. The first is only needed once.
 
 ```sh
-git remote add uplight https://github.com/TheDrDano/uplight-open-status
+git remote add uplight https://github.com/Chupp-Development-Works/uplight-open-status
 git fetch uplight
 git merge uplight/main --allow-unrelated-histories
 git push
@@ -392,7 +419,7 @@ curl "http://localhost:8787/cdn-cgi/handler/scheduled?cron=*+*+*+*+*"   # run a 
 - **Workers on the same domain.** Cloudflare blocks a Worker from fetching another Worker on the same zone unless that Worker uses a Custom Domain.
 - **Public addresses only.** It can't reach sites on a private network.
 - **An open manager tab uses requests.** It asks for news every 5 seconds while it's in view, about 17,000 requests over a full day out of the free plan's 100,000. Background tabs use none.
-- **No alerts yet.** Uplight shows outages but doesn't message you about them.
+- **Alerts go to you, not to visitors.** There are no subscriptions yet.
 
 ## License
 
@@ -400,7 +427,7 @@ Uplight is open source under the [GNU Affero General Public License, version 3](
 
 - **You can** use it, change it and share it for free.
 - **If you change it and other people use your version,** even only over the internet, you have to offer them the source code of that version under the same license.
-- **If those terms don't work for your company,** [ask about a separate license](https://github.com/TheDrDano/uplight-open-status/issues).
+- **If those terms don't work for your company,** [ask about a separate license](https://github.com/Chupp-Development-Works/uplight-open-status/issues).
 
 This is a summary. The license itself is what counts.
 

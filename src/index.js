@@ -4,6 +4,7 @@ import sansFont from "./fonts/sans.woff2";
 import serifFont from "./fonts/serif.woff2";
 import bannerJs from "./banner.client.js";
 import liveJs from "./live.client.js";
+import { sendAlerts } from "./alerts.js";
 import { applyResults, probeAll } from "./check.js";
 import { validateConfig } from "./config.js";
 import { uplightIcon } from "./icon.js";
@@ -22,7 +23,8 @@ const PAGE_CACHE_MS = 15_000;
 let page = { html: "", builtAt: 0 };
 let feed = { text: "", builtAt: 0 };
 
-async function runChecks(db, at) {
+async function runChecks(env, at) {
+  const db = env.DB;
   await ensureSchema(db);
   const plan = await loadPlan(db, at, defaults);
   if (at <= plan.checkedAt) return; // Cron can deliver the same minute twice.
@@ -33,7 +35,9 @@ async function runChecks(db, at) {
   const paused = sites.map((s) => s.id).filter((id) => plan.paused.has(id));
   const results = await probeAll(sites.filter((s) => !plan.paused.has(s.id)));
   const day = dayOf(at, timezone);
-  await saveCheck(db, { at, day, ...applyResults(await loadCounts(db, day), results, paused, at) });
+  const outcome = applyResults(await loadCounts(db, day), results, paused, at);
+  await saveCheck(db, { at, day, ...outcome });
+  await sendAlerts(env, plan.settings, outcome.sites, at);
 }
 
 // `changes` are unsaved settings, for the live view at /manage.
@@ -84,7 +88,7 @@ async function serveLogo(db, siteId) {
 
 export default {
   async scheduled(controller, env) {
-    await runChecks(env.DB, controller.scheduledTime);
+    await runChecks(env, controller.scheduledTime);
   },
 
   async fetch(request, env, ctx) {

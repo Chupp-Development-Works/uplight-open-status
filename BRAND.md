@@ -10,7 +10,7 @@ The Uplight name and the Uplight icon (`docs/icon.svg`, and the drawing in `src/
 
 If you publish your own modified version of Uplight, give it a different name and icon.
 
-To ask, [open an issue](https://github.com/TheDrDano/uplight-open-status/issues).
+To ask, [open an issue](https://github.com/Chupp-Development-Works/uplight-open-status/issues).
 
 ## Cloudflare
 

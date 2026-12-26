@@ -35,7 +35,7 @@ function overallStatus(sites, checkedAt, now) {
 }
 
 // The saved reason stays short and exact. Visitors get it in plain words.
-function plainReason(reason) {
+export function plainReason(reason) {
   const code = Number(reason.match(/^HTTP (\d{3})$/)?.[1]);
   if (!code) return reason;
   if (code >= 520 && code <= 530) return `Server couldn't be reached (HTTP ${code})`;
@@ -88,7 +88,6 @@ export const buildBrand = (settings) => ({
   logo: settings.logo ? `/brand/logo?v=${settings.logo}` : "",
   home: settings.home,
   footer: settings.footer,
-  poweredBy: settings.poweredBy,
   manageLink: settings.manageLink,
   requestsOpen: settings.requests.open,
 });
