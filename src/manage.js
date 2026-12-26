@@ -5,7 +5,7 @@ import appJs from "./manage.client.js";
 import { LEAD_DAYS, lookProblem, MAX_SITES, newSiteId, requestsProblem, siteProblem } from "./config.js";
 import * as pages from "./manage-pages.js";
 import { forward } from "./notify.js";
-import { AREAS, ensureSchema, exportAll, findRequests, loadForPage, loadSettings, loadVersion, logActivity, removeAsset, removeData, saveAsset, saveSettings } from "./store.js";
+import { AREAS, ensureSchema, exportAll, findRequests, loadForPage, loadSettings, loadVersion, logActivity, newCode, removeAsset, removeData, saveAsset, saveSettings } from "./store.js";
 import { dayOf, dayToText, fromInput, textToDay, toInput } from "./time.js";
 import { buildChart, buildSites } from "./view.js";
 import { variableDefaults, variableValues } from "./variables.js";
@@ -289,14 +289,15 @@ async function requests({ log, db, now, url, env, settings, ctx, isPost, form, i
     if (text(form, "action") !== "test") return redirect("/manage/requests/settings", "saved");
     const saved = { ...ctx, settings: { ...settings, requests: values } };
     if (!values.emailTo && !values.webhook) return send(pages.requestSettingsPage({ ...saved, problem: "Saved. Add an email or a webhook to send a test." }, values), 400);
-    const problems = await forward(env, saved.settings, { id: 0, about: "a test", email: "", message: "This is a test from your status page. Forwarding works.", sentAt: new Date().toISOString(), isTest: true }, url.origin);
+    const problems = await forward(env, saved.settings, { id: newCode(), about: "a test", email: "", message: "This is a test from your status page. Forwarding works.", sentAt: new Date().toISOString(), isTest: true }, url.origin);
     return problems.length
       ? send(pages.requestSettingsPage({ ...saved, problem: `Saved, but the test failed. ${problems.join(" ")}` }, values), 502)
       : redirect("/manage/requests/settings", "sent");
   }
+  const code = id.toUpperCase();
+  const item = await db.prepare("SELECT * FROM requests WHERE code = ?").bind(code).first();
+  if (!item) return null;
   if (!isPost) {
-    const item = await db.prepare("SELECT * FROM requests WHERE id = ?").bind(id).first();
-    if (!item) return null;
     if (!item.seen) {
       await db.prepare("UPDATE requests SET seen = 1 WHERE id = ?").bind(item.id).run();
       if (item.done === AREAS.inbox) ctx.waiting--;
@@ -307,15 +308,15 @@ async function requests({ log, db, now, url, env, settings, ctx, isPost, form, i
   const from = text(form, "from");
   const back = Object.hasOwn(AREAS, from) && from !== "inbox" ? `/manage/requests?in=${from}&` : "/manage/requests?";
   if (choice === "unread") {
-    await db.prepare("UPDATE requests SET seen = 0 WHERE id = ?").bind(id).run();
+    await db.prepare("UPDATE requests SET seen = 0 WHERE id = ?").bind(item.id).run();
     return new Response(null, { status: 303, headers: { Location: back.slice(0, -1), "Cache-Control": "no-store" } });
   }
   if (choice === "remove") {
-    await db.prepare("DELETE FROM requests WHERE id = ?").bind(id).run();
-    await log("Deleted a request");
+    await db.prepare("DELETE FROM requests WHERE id = ?").bind(item.id).run();
+    await log(`Deleted request ${code}`);
   } else if (Object.hasOwn(AREAS, choice)) {
-    await db.prepare("UPDATE requests SET done = ?, moved_at = ? WHERE id = ?").bind(AREAS[choice], now, id).run();
-    await log(`Moved a request to ${choice[0].toUpperCase() + choice.slice(1)}`);
+    await db.prepare("UPDATE requests SET done = ?, moved_at = ? WHERE id = ?").bind(AREAS[choice], now, item.id).run();
+    await log(`Moved request ${code} to ${choice[0].toUpperCase() + choice.slice(1)}`);
   } else return null;
   return new Response(null, { status: 303, headers: { Location: `${back}message=${choice === "remove" ? "removed" : `to-${choice}`}`, "Cache-Control": "no-store" } });
 }

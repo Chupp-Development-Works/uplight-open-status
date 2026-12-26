@@ -31,7 +31,7 @@ async function sendEmail(binding, settings, request, origin) {
 }
 
 async function callWebhook(url, title, request) {
-  const summary = `${title}: request about ${request.about}\nFrom: ${request.email || "no email given"}\n\n${request.message}`;
+  const summary = `${title}: request ${request.id} about ${request.about}\nFrom: ${request.email || "no email given"}\n\n${request.message}`;
   try {
     const response = await fetch(url, {
       method: "POST",

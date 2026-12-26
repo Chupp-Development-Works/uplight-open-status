@@ -381,12 +381,12 @@ export function requestsPage(ctx, { area, search, about, unread, before }, { ite
   <div class="head"><h1>Requests</h1><a class="button" href="/manage/requests/settings">Settings</a></div>
   <form class="filters" id="filters" method="get" action="/manage/requests" role="search">
     ${area !== "inbox" && html`<input type="hidden" name="in" value="${area}">`}
-    <input type="search" name="q" value="${search}" maxlength="100" placeholder="Search messages and email addresses" aria-label="Search requests">
+    <input type="search" name="q" value="${search}" maxlength="100" placeholder="Search messages, emails and codes" aria-label="Search requests">
     <select name="about" aria-label="Show requests about"><option value="">About anything</option>${abouts.map((name) => html`<option value="${name}"${name === about && html` selected`}>${name}</option>`)}</select>
     <label class="choice"><input type="checkbox" name="unread" value="1"${unread && html` checked`}>Unread only</label>
     <noscript><button>Search</button></noscript></form>
   <div id="live-requests" data-live><nav class="areas" aria-label="Areas" style="flex-direction:row">${Object.entries(AREA_NAMES).map(([id, name]) => html`<a href="${link({ in: id === "inbox" ? "" : id })}"${id === area && html` aria-current="page"`}>${name} ${counts[id] || ""}</a>`)}</nav>
-  ${items.length === 0 ? html`<div class="card">${filtered ? html`Nothing in ${AREA_NAMES[area]} matches. <a href="${link({ q: "", about: "", unread: "" })}">Clear the filters</a>` : AREA_EMPTY[area]}</div>` : html`<ul class="card inbox">${items.map((r) => html`<li${!r.seen && html` class="unread"`}><a href="/manage/requests/${r.id}">
+  ${items.length === 0 ? html`<div class="card">${filtered ? html`Nothing in ${AREA_NAMES[area]} matches. <a href="${link({ q: "", about: "", unread: "" })}">Clear the filters</a>` : AREA_EMPTY[area]}</div>` : html`<ul class="card inbox">${items.map((r) => html`<li${!r.seen && html` class="unread"`}><a href="/manage/requests/${r.code}">
       <span class="from">${!r.seen && html`<span class="hide">Unread. </span>`}${r.email || "No email given"}</span>
       <span class="line"><b>${r.about}</b> <span class="soft">${r.start.replace(/\s+/g, " ")}</span></span>
       ${r.problem && html`<span class="down">Not forwarded</span>`}
@@ -398,13 +398,13 @@ export function requestsPage(ctx, { area, search, about, unread, before }, { ite
 export function requestPage(ctx, r, area) {
   const { requests, timezone, title } = ctx.settings;
   const keep = requests.keepDays[area];
-  const reply = `mailto:${encodeURIComponent(r.email)}?subject=${encodeURIComponent(`Re: your request to ${title}`)}`;
-  return shell({ ...ctx, tab: "requests", title: `Request about ${r.about}` }, html`<div class="narrow-list">
+  const reply = `mailto:${encodeURIComponent(r.email)}?subject=${encodeURIComponent(`Re: your request to ${title} (${r.code})`)}`;
+  return shell({ ...ctx, tab: "requests", title: `Request ${r.code}` }, html`<div class="narrow-list">
   <div class="head"><h1>${r.about}</h1><a href="/manage/requests${area !== "inbox" && `?in=${area}`}">Back to ${AREA_NAMES[area]}</a></div>
-  <section class="card"><div class="item letter"><div><span class="name">${r.email ? html`<a href="mailto:${r.email}">${r.email}</a>` : "No email given"}</span></div><span class="soft">${formatTime(r.created_at, timezone)}</span></div>
+  <section class="card"><div class="item letter"><div><span class="name">${r.email ? html`<a href="mailto:${r.email}">${r.email}</a>` : "No email given"}</span><br><span class="soft">Request <code>${r.code}</code></span></div><span class="soft">${formatTime(r.created_at, timezone)}</span></div>
     <p class="text message">${r.message}</p>
     ${r.problem && html`<p class="note bad" style="margin:24px 0 0">Not forwarded: ${r.problem}</p>`}</section>
-  <form class="actions" method="post" action="/manage/requests/${r.id}" style="margin-top:18px"><input type="hidden" name="from" value="${area}">
+  <form class="actions" method="post" action="/manage/requests/${r.code}" style="margin-top:18px"><input type="hidden" name="from" value="${area}">
     ${r.email && html`<a class="button primary" href="${reply}">Reply</a>`}${Object.entries({ done: "Move to Done", archive: "Archive", inbox: "Move to Inbox" }).filter(([id]) => id !== area).map(([id, label]) => html`<button name="action" value="${id}">${label}</button>`)}<button name="action" value="unread">Mark as unread</button><button class="danger push" name="action" value="remove">Delete</button></form>
   ${keep > 0 && html`<p class="soft" style="margin-top:18px">Deletes ${formatTime(Math.max(r.moved_at, r.created_at) + keep * DAY_MS, timezone).split(",")[0]}</p>`}</div>`);
 }

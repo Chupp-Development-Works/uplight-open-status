@@ -28,10 +28,10 @@ export function requestEmail(settings, request, origin) {
   const intro = isTest ? "Requests from your status page will arrive here, looking like this one." : `Someone sent this from ${settings.title}.`;
   const sent = formatTime(Date.parse(sentAt), settings.timezone);
   const from = email || "No email given";
-  const inbox = `${origin}/manage/requests${id ? `/${id}` : ""}`;
+  const inbox = `${origin}/manage/requests${isTest ? "" : `/${id}`}`;
   const reply = email && `Reply to this email to answer ${email}.`;
 
-  const text = [message, "", `About: ${about}`, `From: ${from}`, `Sent: ${sent}`, "", ...(reply ? [reply] : []), `Open it in Uplight: ${inbox}`].join("\n");
+  const text = [message, "", `Request: ${id}`, `About: ${about}`, `From: ${from}`, `Sent: ${sent}`, "", ...(reply ? [reply] : []), `Open it in Uplight: ${inbox}`].join("\n");
 
   const page = html`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><title>${heading}</title>${DARK}</head>
@@ -48,12 +48,12 @@ export function requestEmail(settings, request, origin) {
     <h1 class="ink" style="margin:0 0 6px;font:600 28px/34px ${FONT};letter-spacing:-.4px;color:#131b28">${heading}</h1>
     <p class="soft" style="margin:0 0 24px;font:16px/24px ${FONT};color:#5b6780">${intro}</p>
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td class="well ink" bgcolor="#f3f6fa" style="background:#f3f6fa;border-left:4px solid #2fae7a;border-radius:0 8px 8px 0;padding:18px 20px;font:17px/27px ${FONT};color:#131b28;white-space:pre-line;word-break:break-word">${message}</td></tr></table>
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:26px 0 28px">${fact("About", about)}${fact("From", email ? html`<a class="ink" href="mailto:${email}" style="color:#131b28">${email}</a>` : from)}${fact("Sent", sent)}</table>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:26px 0 28px">${fact("Request", html`<strong style="letter-spacing:1px">${id}</strong>`)}${fact("About", about)}${fact("From", email ? html`<a class="ink" href="mailto:${email}" style="color:#131b28">${email}</a>` : from)}${fact("Sent", sent)}</table>
     <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td class="button" bgcolor="#1b2330" style="background:#1b2330;border-radius:8px"><a href="${inbox}" style="display:inline-block;padding:13px 24px;font:600 16px/22px ${FONT};color:#ffffff;text-decoration:none">Open in Uplight</a></td></tr></table>
     ${reply && html`<p class="soft" style="margin:18px 0 0;font:15px/23px ${FONT};color:#5b6780">${reply}</p>`}
   </td></tr>
   <tr><td class="soft pad" align="center" style="padding:22px 36px 0;font:13px/20px ${FONT};color:#5b6780">Sent by Uplight for ${settings.title}. <a href="${origin}/manage/requests/settings" style="color:#5b6780">Change where requests go</a></td></tr>
 </table></td></tr></table></body></html>`;
 
-  return { subject: isTest ? `${settings.title}: email is working` : `${settings.title}: request about ${about}`, text, html: page.text };
+  return { subject: isTest ? `${settings.title}: email is working` : `${settings.title}: request ${id} about ${about}`, text, html: page.text };
 }

@@ -2,7 +2,7 @@ import { countAttempt } from "./auth.js";
 import { isEmail } from "./config.js";
 import { forward } from "./notify.js";
 import { renderRequestPage } from "./render.js";
-import { DAY_MS } from "./store.js";
+import { CODE, DAY_MS, newCode } from "./store.js";
 import { buildBrand } from "./view.js";
 
 const MAX_BODY_BYTES = 32 * 1024;
@@ -27,7 +27,10 @@ export async function handleRequest(request, env, ctx, { settings, themes }) {
       choices: settings.sites.map((s) => ({ id: s.id, name: s.name, selected: s.id === (values.site ?? url.searchParams.get("site")) })),
     }), { status, headers: HEADERS });
 
-  if (request.method === "GET" || request.method === "HEAD") return show({ sent: url.searchParams.has("sent") });
+  if (request.method === "GET" || request.method === "HEAD") {
+    const code = url.searchParams.get("sent") ?? "";
+    return show({ sent: url.searchParams.has("sent"), code: CODE.test(code) ? code : "" });
+  }
   if (request.method !== "POST") return new Response("Method not allowed", { status: 405 });
   if (request.headers.get("Origin") !== url.origin) return new Response("This request came from another site.", { status: 403 });
   const length = request.headers.get("Content-Length");
@@ -40,7 +43,8 @@ export async function handleRequest(request, env, ctx, { settings, themes }) {
     return new Response("Bad request", { status: 400 });
   }
   const text = (name) => String(form.get(name) ?? "").trim();
-  const done = new Response(null, { status: 303, headers: { Location: "/request?sent", "Cache-Control": "no-store" } });
+  const code = newCode();
+  const done = new Response(null, { status: 303, headers: { Location: `/request?sent=${code}`, "Cache-Control": "no-store" } });
 
   // Bots fill the hidden field or answer instantly. They get the same reply as
   // everyone else, so they can't tell they were caught.
@@ -57,13 +61,13 @@ export async function handleRequest(request, env, ctx, { settings, themes }) {
   if (today.n >= MAX_PER_DAY) return show({ ...values, problem: busy }, 429);
 
   const about = settings.sites.find((s) => s.id === values.site)?.name ?? "Something else";
-  const { id } = await env.DB.prepare("INSERT INTO requests (created_at, about, email, message, done, problem) VALUES (?, ?, ?, ?, 0, '') RETURNING id")
-    .bind(now, about, values.email, values.message).first();
+  await env.DB.prepare("INSERT INTO requests (code, created_at, about, email, message, done, problem) VALUES (?, ?, ?, ?, ?, 0, '')")
+    .bind(code, now, about, values.email, values.message).run();
 
   // Saved first and forwarded after, so a failed email never loses a request.
   ctx.waitUntil((async () => {
-    const problems = await forward(env, settings, { id, about, email: values.email, message: values.message, sentAt: new Date(now).toISOString() }, url.origin);
-    if (problems.length) await env.DB.prepare("UPDATE requests SET problem = ? WHERE id = ?").bind(problems.join(" "), id).run();
+    const problems = await forward(env, settings, { id: code, about, email: values.email, message: values.message, sentAt: new Date(now).toISOString() }, url.origin);
+    if (problems.length) await env.DB.prepare("UPDATE requests SET problem = ? WHERE code = ?").bind(problems.join(" "), code).run();
   })());
   return done;
 }

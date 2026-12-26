@@ -62,6 +62,7 @@ const REQUEST_PAGE = `<!doctype html>
   {{#sent}}
   <h1>Request sent</h1>
   <p>Thanks. Your message has reached us.</p>
+  {{#code}}<p>Your request code is <strong>{{code}}</strong>. Mention it if you contact us about this again.</p>{{/code}}
   {{/sent}}
   {{^sent}}
   <h1>Submit a request</h1>

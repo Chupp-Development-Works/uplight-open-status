@@ -4,6 +4,21 @@ export const HISTORY_DAYS = 90;
 export const DAY_MS = 86_400_000;
 const INCIDENTS_LOADED = 200;
 
+// Left out: 0, 1, I, L, O and U, which are easy to misread or misspell.
+const CODE_CHARACTERS = "23456789ABCDEFGHJKMNPQRSTVWXYZ";
+export const CODE = /^[2-9A-HJKMNP-TV-Z]{8}$/;
+
+// What a request is called, such as 7K4M2QXD. Always a mix of numbers and letters.
+export function newCode() {
+  let code;
+  do {
+    // Bytes from 240 up are skipped, so every character is equally likely.
+    const bytes = [...crypto.getRandomValues(new Uint8Array(24))].filter((byte) => byte < 240);
+    code = bytes.slice(0, 8).map((byte) => CODE_CHARACTERS[byte % 30]).join("");
+  } while (code.length < 8 || !/\d/.test(code) || !/[A-Z]/.test(code));
+  return code;
+}
+
 let schemaReady;
 
 // Creating tables here means there is no migration step to run or forget.
@@ -23,7 +38,7 @@ async function createTables(db) {
     db.prepare("CREATE TABLE IF NOT EXISTS updates (id INTEGER PRIMARY KEY, incident_id INTEGER NOT NULL, posted_at INTEGER NOT NULL, message TEXT NOT NULL)"),
     db.prepare("CREATE TABLE IF NOT EXISTS maintenance (id INTEGER PRIMARY KEY, title TEXT NOT NULL, details TEXT NOT NULL, starts_at INTEGER NOT NULL, ends_at INTEGER NOT NULL, site_ids TEXT NOT NULL, lead_days INTEGER NOT NULL DEFAULT 7)"),
     db.prepare("CREATE TABLE IF NOT EXISTS settings (id INTEGER PRIMARY KEY, data TEXT NOT NULL)"),
-    db.prepare("CREATE TABLE IF NOT EXISTS requests (id INTEGER PRIMARY KEY, created_at INTEGER NOT NULL, about TEXT NOT NULL, email TEXT NOT NULL, message TEXT NOT NULL, done INTEGER NOT NULL, problem TEXT NOT NULL, moved_at INTEGER NOT NULL DEFAULT 0, seen INTEGER NOT NULL DEFAULT 0)"),
+    db.prepare("CREATE TABLE IF NOT EXISTS requests (id INTEGER PRIMARY KEY, created_at INTEGER NOT NULL, about TEXT NOT NULL, email TEXT NOT NULL, message TEXT NOT NULL, done INTEGER NOT NULL, problem TEXT NOT NULL, moved_at INTEGER NOT NULL DEFAULT 0, seen INTEGER NOT NULL DEFAULT 0, code TEXT UNIQUE)"),
     db.prepare("CREATE TABLE IF NOT EXISTS assets (name TEXT PRIMARY KEY, type TEXT NOT NULL, data TEXT NOT NULL) WITHOUT ROWID"),
     db.prepare("CREATE TABLE IF NOT EXISTS activity (id INTEGER PRIMARY KEY, at INTEGER NOT NULL, who TEXT NOT NULL, what TEXT NOT NULL)"),
     db.prepare("CREATE TABLE IF NOT EXISTS logins (ip TEXT PRIMARY KEY, attempts INTEGER NOT NULL, since INTEGER NOT NULL) WITHOUT ROWID"),
@@ -33,6 +48,14 @@ async function createTables(db) {
   // Columns added after the first release, for installs that predate them.
   if (!has("lead_days")) await db.prepare("ALTER TABLE maintenance ADD COLUMN lead_days INTEGER NOT NULL DEFAULT 7").run();
   if (!has("seen")) await db.prepare("ALTER TABLE requests ADD COLUMN seen INTEGER NOT NULL DEFAULT 0").run();
+  if (!has("code")) {
+    const { results: old } = await db.prepare("SELECT id FROM requests").all();
+    await db.batch([
+      db.prepare("ALTER TABLE requests ADD COLUMN code TEXT"),
+      ...old.map(({ id }) => db.prepare("UPDATE requests SET code = ? WHERE id = ?").bind(newCode(), id)),
+      db.prepare("CREATE UNIQUE INDEX requests_code ON requests (code)"),
+    ]);
+  }
   if (!has("moved_at")) {
     await db.batch([
       db.prepare("ALTER TABLE requests ADD COLUMN moved_at INTEGER NOT NULL DEFAULT 0"),
@@ -127,10 +150,10 @@ const REQUESTS_SHOWN = 50;
 
 // One screen of requests, newest first, and how many match in each area.
 export async function findRequests(db, { area, search, about, unread, before }) {
-  const where = "(?1 = '' OR instr(lower(message || ' ' || email || ' ' || about), lower(?1)) > 0) AND (?2 = '' OR about = ?2) AND (?3 = 0 OR seen = 0)";
+  const where = "(?1 = '' OR instr(lower(message || ' ' || email || ' ' || about || ' ' || code), lower(?1)) > 0) AND (?2 = '' OR about = ?2) AND (?3 = 0 OR seen = 0)";
   const filters = [search, about, unread ? 1 : 0];
   const [items, counts, abouts] = await db.batch([
-    db.prepare(`SELECT id, created_at, about, email, substr(message, 1, 240) AS start, problem, seen FROM requests WHERE ${where} AND done = ?4 AND id < ?5 ORDER BY id DESC LIMIT ?6`)
+    db.prepare(`SELECT id, code, created_at, about, email, substr(message, 1, 240) AS start, problem, seen FROM requests WHERE ${where} AND done = ?4 AND id < ?5 ORDER BY id DESC LIMIT ?6`)
       .bind(...filters, AREAS[area], before || Number.MAX_SAFE_INTEGER, REQUESTS_SHOWN + 1),
     db.prepare(`SELECT done, COUNT(*) AS n FROM requests WHERE ${where} GROUP BY done`).bind(...filters),
     db.prepare("SELECT DISTINCT about FROM requests ORDER BY about"),

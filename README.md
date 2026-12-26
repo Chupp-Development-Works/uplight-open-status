@@ -249,7 +249,7 @@ Paste a webhook address from Discord, Slack, Zapier, Make, n8n or your own Worke
 {
   "text": "A readable summary, for Slack",
   "content": "The same summary, for Discord",
-  "request": { "id": 1, "about": "API", "email": "visitor@example.com", "message": "...", "sentAt": "2026-12-26T08:39:00.000Z" }
+  "request": { "id": "7K4M2QXD", "about": "API", "email": "visitor@example.com", "message": "...", "sentAt": "2026-12-26T08:39:00.000Z" }
 }
 ```
 
@@ -257,7 +257,9 @@ Treat the webhook address like a password. Anyone who has it can post to it.
 
 ### Where requests go
 
-The **Requests** tab works like a mail inbox. Unread requests are bold, and the number beside the tab counts them. Search by words or email address, or show only one service or only unread ones. Select a request to read all of it, reply, or move it.
+The **Requests** tab works like a mail inbox. Unread requests are bold, and the number beside the tab counts them. Search by words, email address or request code, or show only one service or only unread ones. Select a request to read all of it, reply, or move it.
+
+Every request has its own code, such as `7K4M2QXD`. The visitor sees it after sending, and it's in the email you get, so you can both refer to the same one.
 
 Requests arrive in the **Inbox**, and you can move them to **Archive** or **Done**. Each area can delete its requests after 30, 60 or 90 days, or never. At first, Done deletes after 30 days and the others never do. Change this under **Settings**.
 
