@@ -4,7 +4,7 @@ export const PARTIALS = {
 
   siteLogo: `{{#siteLogo}}<img class="site-logo" src="{{siteLogo}}" alt="">{{/siteLogo}}`,
 
-  siteName: `{{>siteLogo}}{{#link}}<a href="{{link}}">{{name}}</a>{{/link}}{{^link}}{{name}}{{/link}}{{#about}}<span class="about">{{about}}</span>{{/about}}`,
+  siteName: `{{>siteLogo}}{{#link}}<a class="out" href="{{link}}">{{name}}</a>{{/link}}{{^link}}{{name}}{{/link}}{{#about}}<span class="about">{{about}}</span>{{/about}}`,
 
   state: `<span class="state {{status}}">{{statusText}}</span>`,
 
@@ -34,13 +34,16 @@ export const PARTIALS = {
 
   footer: `<footer class="foot"><div class="foot-in">
     <p>{{footer}}</p>
-    <div class="foot-links">{{#poweredBy}}<a href="https://github.com/TheDrDano/uplight-open-status">Powered by Uplight</a>{{/poweredBy}}{{#manageLink}}<a href="/manage">Manage</a>{{/manageLink}}{{#requestsOpen}}<a class="button" href="/request">Submit a request</a>{{/requestsOpen}}</div>
+    <div class="foot-links">{{#poweredBy}}<a class="out" href="https://github.com/TheDrDano/uplight-open-status">Powered by Uplight</a>{{/poweredBy}}{{#manageLink}}<a href="/manage">Manage</a>{{/manageLink}}{{#requestsOpen}}<a class="button" href="/request">Submit a request</a>{{/requestsOpen}}</div>
   </div></footer>`,
 };
 
 export const FONT_CSS = `
 @font-face{font-family:"Uplight Sans";src:url(/fonts/sans.woff2) format("woff2");font-weight:100 900;font-display:swap}
 @font-face{font-family:"Uplight Serif";src:url(/fonts/serif.woff2) format("woff2");font-weight:500;font-display:swap}`;
+
+// Marks links that leave the status page. Drawn as a mask, so it takes the text color.
+const OUT = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="#000" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6.500 3H3.500A1.500 1.500 0 0 0 2 4.500v8A1.500 1.500 0 0 0 3.500 14h8a1.500 1.500 0 0 0 1.500-1.500v-3M9.500 2H14v4.500M14 2 7.500 8.500"/></svg>')}")`;
 
 // Loaded before the theme's own styles, so a theme can override any of it.
 export const BASE_CSS = `${FONT_CSS}
@@ -50,6 +53,7 @@ body{margin:0;min-height:100vh;min-height:100dvh;display:flex;flex-direction:col
 body.up{--status:var(--up)}body.down{--status:var(--down)}body.partial,body.delayed{--status:var(--partial)}
 h1,h2,h3,p,figure{margin:0}h1,h2,.headline{font-family:var(--heading-font);font-weight:600;letter-spacing:-.015em}h1{font-size:1.15rem}h2{font-size:1.4rem}h3{font-size:1.05rem;font-weight:600}
 a{color:inherit;text-decoration-color:color-mix(in srgb,currentColor 40%,transparent);text-underline-offset:.22em}a:hover{text-decoration-color:currentColor}
+.out::after{content:"";display:inline-block;width:.72em;height:.72em;margin-left:.35em;background:currentColor;-webkit-mask:${OUT} center/contain no-repeat;mask:${OUT} center/contain no-repeat;opacity:.65}.out:hover::after{opacity:1}
 :focus-visible{outline:3px solid var(--accent);outline-offset:3px}
 .wrap{width:100%;max-width:var(--width);margin-inline:auto;padding-inline:clamp(20px,4vw,40px)}
 .soft{color:var(--soft)}

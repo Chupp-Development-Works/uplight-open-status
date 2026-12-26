@@ -5,7 +5,7 @@ import appJs from "./manage.client.js";
 import { LEAD_DAYS, lookProblem, MAX_SITES, newSiteId, requestsProblem, siteProblem } from "./config.js";
 import * as pages from "./manage-pages.js";
 import { forward } from "./notify.js";
-import { AREAS, ensureSchema, exportAll, loadForPage, loadSettings, loadVersion, logActivity, removeAsset, removeData, saveAsset, saveSettings } from "./store.js";
+import { AREAS, ensureSchema, exportAll, findRequests, loadForPage, loadSettings, loadVersion, logActivity, removeAsset, removeData, saveAsset, saveSettings } from "./store.js";
 import { dayOf, dayToText, fromInput, textToDay, toInput } from "./time.js";
 import { buildChart, buildSites } from "./view.js";
 import { variableDefaults, variableValues } from "./variables.js";
@@ -101,7 +101,7 @@ export async function handleManage(request, env, { access, defaults, themes, ren
 
   const settings = await loadSettings(db, defaults);
   const [open, recent] = await db.batch([
-    db.prepare("SELECT COUNT(*) AS waiting FROM requests WHERE done = 0"),
+    db.prepare("SELECT COUNT(*) AS waiting FROM requests WHERE done = 0 AND seen = 0"),
     db.prepare("SELECT at, who, what FROM activity ORDER BY id DESC LIMIT 50"),
   ]);
   const { waiting } = open.results[0];
@@ -270,12 +270,14 @@ async function requests({ log, db, now, url, env, settings, ctx, isPost, form, i
   if (!id) {
     if (isPost) return null;
     const area = Object.hasOwn(AREAS, url.searchParams.get("in") ?? "") ? url.searchParams.get("in") : "inbox";
-    const [items, counts] = await db.batch([
-      db.prepare("SELECT * FROM requests WHERE done = ? ORDER BY id DESC LIMIT 100").bind(AREAS[area]),
-      db.prepare("SELECT done, COUNT(*) AS n FROM requests GROUP BY done"),
-    ]);
-    const count = (name) => counts.results.find((row) => row.done === AREAS[name])?.n ?? 0;
-    return send(pages.requestsPage(ctx, items.results, area, Object.fromEntries(Object.keys(AREAS).map((name) => [name, count(name)]))));
+    const filters = {
+      area,
+      search: (url.searchParams.get("q") ?? "").trim().slice(0, 100),
+      about: url.searchParams.get("about") ?? "",
+      unread: url.searchParams.has("unread"),
+      before: Number(url.searchParams.get("before")) || 0,
+    };
+    return send(pages.requestsPage(ctx, filters, await findRequests(db, filters)));
   }
   if (id === "settings") {
     if (!isPost) return send(pages.requestSettingsPage(ctx, settings.requests));
@@ -287,15 +289,27 @@ async function requests({ log, db, now, url, env, settings, ctx, isPost, form, i
     if (text(form, "action") !== "test") return redirect("/manage/requests/settings", "saved");
     const saved = { ...ctx, settings: { ...settings, requests: values } };
     if (!values.emailTo && !values.webhook) return send(pages.requestSettingsPage({ ...saved, problem: "Saved. Add an email or a webhook to send a test." }, values), 400);
-    const problems = await forward(env, saved.settings, { id: 0, about: "a test", email: "", message: "This is a test from your status page. Forwarding works.", sentAt: new Date().toISOString() });
+    const problems = await forward(env, saved.settings, { id: 0, about: "a test", email: "", message: "This is a test from your status page. Forwarding works.", sentAt: new Date().toISOString(), isTest: true }, url.origin);
     return problems.length
       ? send(pages.requestSettingsPage({ ...saved, problem: `Saved, but the test failed. ${problems.join(" ")}` }, values), 502)
       : redirect("/manage/requests/settings", "sent");
   }
-  if (!isPost) return null;
+  if (!isPost) {
+    const item = await db.prepare("SELECT * FROM requests WHERE id = ?").bind(id).first();
+    if (!item) return null;
+    if (!item.seen) {
+      await db.prepare("UPDATE requests SET seen = 1 WHERE id = ?").bind(item.id).run();
+      if (item.done === AREAS.inbox) ctx.waiting--;
+    }
+    return send(pages.requestPage(ctx, item, Object.keys(AREAS).find((area) => AREAS[area] === item.done)));
+  }
   const choice = text(form, "action");
   const from = text(form, "from");
   const back = Object.hasOwn(AREAS, from) && from !== "inbox" ? `/manage/requests?in=${from}&` : "/manage/requests?";
+  if (choice === "unread") {
+    await db.prepare("UPDATE requests SET seen = 0 WHERE id = ?").bind(id).run();
+    return new Response(null, { status: 303, headers: { Location: back.slice(0, -1), "Cache-Control": "no-store" } });
+  }
   if (choice === "remove") {
     await db.prepare("DELETE FROM requests WHERE id = ?").bind(id).run();
     await log("Deleted a request");

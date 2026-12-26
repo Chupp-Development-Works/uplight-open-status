@@ -9,6 +9,7 @@ import { renderStatus, textOn } from "../src/render.js";
 import { compile } from "../src/template.js";
 import { VARIABLES, variableDefaults, variableValues } from "../src/variables.js";
 import { dayOf, dayToText, duration, formatRange, fromInput, textToDay, toInput } from "../src/time.js";
+import { ICON_ID, requestEmail } from "../src/email.js";
 import { html } from "../src/html.js";
 import { buildChart, buildDay, buildFeed, buildView, percent } from "../src/view.js";
 
@@ -298,4 +299,15 @@ test("a day page can be about one site", () => {
   assert.equal(one.earlier, `/day/${dayToText(today - 1)}/web`);
   assert.equal(one.service.days.at(-1).href, `/day/${dayToText(today)}/web`);
   assert.equal(buildDay(settings, data, today, NOW, "nope"), null);
+});
+
+test("request emails escape what visitors type and link to the manager", () => {
+  const settings = { ...DEFAULTS, title: "Acme & Co" };
+  const request = { about: "API", email: "a@b.co", message: "<script>x</script>\nline two", sentAt: new Date(NOW).toISOString() };
+  const mail = requestEmail(settings, request, "https://status.example.com");
+  assert.ok(!mail.html.includes("<script>") && mail.html.includes("&lt;script&gt;"));
+  assert.ok(mail.html.includes('href="https://status.example.com/manage/requests"') && mail.html.includes(`cid:${ICON_ID}`));
+  assert.ok(mail.text.startsWith("<script>x</script>\nline two") && mail.text.includes("Reply to this email to answer a@b.co."));
+  assert.equal(mail.subject, "Acme & Co: request about API");
+  assert.ok(!requestEmail(settings, { ...request, email: "" }, "https://x.co").html.includes("mailto:"));
 });

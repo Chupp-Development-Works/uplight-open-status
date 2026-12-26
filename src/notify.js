@@ -1,3 +1,6 @@
+import { ICON_ID, requestEmail } from "./email.js";
+import icon from "./email-icon.png";
+
 const TIMEOUT_MS = 8000;
 
 const EMAIL_PROBLEMS = {
@@ -9,15 +12,16 @@ const EMAIL_PROBLEMS = {
   E_RECIPIENT_PLAN_RESTRICTED: "The To address isn't a verified destination address in Cloudflare.",
 };
 
-async function sendEmail(binding, options, title, request) {
+async function sendEmail(binding, settings, request, origin) {
   if (!binding) return "This Worker has no EMAIL binding.";
   try {
     await binding.send({
-      from: options.emailFrom,
-      to: options.emailTo,
+      from: { name: "Uplight", email: settings.requests.emailFrom },
+      to: settings.requests.emailTo,
       ...(request.email && { replyTo: request.email }),
-      subject: `${title}: request about ${request.about}`,
-      text: `${request.message}\n\nAbout: ${request.about}\nFrom: ${request.email || "No email given"}`,
+      ...requestEmail(settings, request, origin),
+      // Sent along with the email, because many mail apps block outside images.
+      attachments: [{ content: icon, filename: "uplight.png", type: "image/png", disposition: "inline", contentId: ICON_ID }],
     });
     return null;
   } catch (error) {
@@ -46,10 +50,10 @@ async function callWebhook(url, title, request) {
 }
 
 // Returns the problems, so an empty list means everything was delivered.
-export async function forward(env, settings, request) {
+export async function forward(env, settings, { isTest = false, ...request }, origin) {
   const options = settings.requests;
   const problems = await Promise.all([
-    options.emailTo && sendEmail(env.EMAIL, options, settings.title, request),
+    options.emailTo && sendEmail(env.EMAIL, settings, { ...request, isTest }, origin),
     options.webhook && callWebhook(options.webhook, settings.title, request),
   ]);
   return problems.filter(Boolean);

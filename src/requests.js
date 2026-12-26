@@ -62,7 +62,7 @@ export async function handleRequest(request, env, ctx, { settings, themes }) {
 
   // Saved first and forwarded after, so a failed email never loses a request.
   ctx.waitUntil((async () => {
-    const problems = await forward(env, settings, { id, about, email: values.email, message: values.message, sentAt: new Date(now).toISOString() });
+    const problems = await forward(env, settings, { id, about, email: values.email, message: values.message, sentAt: new Date(now).toISOString() }, url.origin);
     if (problems.length) await env.DB.prepare("UPDATE requests SET problem = ? WHERE id = ?").bind(problems.join(" "), id).run();
   })());
   return done;

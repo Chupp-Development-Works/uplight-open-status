@@ -131,7 +131,7 @@ Open `/manage` on your status page's address and sign in. **Live view** slides o
 | Sites | Add, edit, reorder and remove sites. **Test now** checks an address before you save it. |
 | Incidents | Post updates for visitors, correct the details, or remove a false alarm. |
 | Maintenance | Announce planned work. The sites you pick aren't checked during that time, so it doesn't count as downtime. |
-| Requests | Read what visitors send, and choose where it's forwarded. |
+| Requests | An inbox for what visitors send, with search and filters. Choose where it's forwarded. |
 | Data | See what's stored, download all of it, or remove some of it. |
 | Look | Change the theme, branding, time zone and CSS. The live view updates as you type, before you save. |
 
@@ -149,6 +149,7 @@ On the **Data** tab you can remove days of history for one site or all of them, 
 
 - The page updates itself every 30 seconds, without reloading.
 - Pointing at a day, or tapping it on a phone, shows the date, the uptime and what went wrong. Selecting it opens a page for that day, such as `/day/2026-12-26`. Selecting a service there shows only that one, at `/day/2026-12-26/website`. You can link to either.
+- Links that leave the status page, such as a service's own website, have a small arrow beside them.
 - Times appear in the visitor's own time zone. Pointing at one shows it in yours.
 - The browser tab's icon turns amber or red during an outage. If you've added a logo, it gets a red dot instead.
 
@@ -238,7 +239,7 @@ You need a domain on your Cloudflare account. A `workers.dev` address can't send
 
 4. Select **Save and send a test**, then check your inbox and your spam folder.
 
-If a visitor leaves their email, replying to the message goes straight to them. Requests are always saved in the manager first, so one that fails to send isn't lost. It's marked "Not forwarded", with the reason.
+The email comes from Uplight, with its own design in light and dark, and the name of your status page in the subject. If a visitor leaves their email, replying to the message goes straight to them. Requests are always saved in the manager first, so one that fails to send isn't lost. It's marked "Not forwarded", with the reason.
 
 ### Send requests to an automation
 
@@ -255,6 +256,8 @@ Paste a webhook address from Discord, Slack, Zapier, Make, n8n or your own Worke
 Treat the webhook address like a password. Anyone who has it can post to it.
 
 ### Where requests go
+
+The **Requests** tab works like a mail inbox. Unread requests are bold, and the number beside the tab counts them. Search by words or email address, or show only one service or only unread ones. Select a request to read all of it, reply, or move it.
 
 Requests arrive in the **Inbox**, and you can move them to **Archive** or **Done**. Each area can delete its requests after 30, 60 or 90 days, or never. At first, Done deletes after 30 days and the others never do. Change this under **Settings**.
 

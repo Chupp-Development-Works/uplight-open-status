@@ -291,7 +291,10 @@ let version = null;
 let asking = false;
 
 async function update() {
-  const next = new DOMParser().parseFromString(await (await fetch(location.href, { cache: "no-store" })).text(), "text/html");
+  const address = location.href;
+  const response = await fetch(address, { cache: "no-store" });
+  const next = new DOMParser().parseFromString(await response.text(), "text/html");
+  if (!response.ok || address !== location.href) return false; // The filters moved on meanwhile.
   let skipped = false;
   for (const region of regions()) {
     const fresh = next.getElementById(region.id);
@@ -329,6 +332,26 @@ async function poll() {
 }
 poll();
 setInterval(poll, LIVE_MS);
+
+// Requests: results follow what you type or choose, with no button to press.
+const filters = document.getElementById("filters");
+if (filters) {
+  let timer;
+  const apply = () => {
+    const chosen = [...new FormData(filters)].filter(([, value]) => value);
+    history.replaceState(null, "", `/manage/requests${chosen.length ? `?${new URLSearchParams(chosen)}` : ""}`);
+    update().catch(() => {}); // Offline. The next change or check tries again.
+  };
+  filters.addEventListener("input", () => {
+    clearTimeout(timer);
+    timer = setTimeout(apply, 250);
+  });
+  filters.addEventListener("submit", (event) => {
+    event.preventDefault();
+    clearTimeout(timer);
+    apply();
+  });
+}
 document.addEventListener("visibilitychange", poll);
 
 // Puts a logo that hasn't been uploaded yet into the preview.

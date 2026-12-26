@@ -23,7 +23,7 @@ async function createTables(db) {
     db.prepare("CREATE TABLE IF NOT EXISTS updates (id INTEGER PRIMARY KEY, incident_id INTEGER NOT NULL, posted_at INTEGER NOT NULL, message TEXT NOT NULL)"),
     db.prepare("CREATE TABLE IF NOT EXISTS maintenance (id INTEGER PRIMARY KEY, title TEXT NOT NULL, details TEXT NOT NULL, starts_at INTEGER NOT NULL, ends_at INTEGER NOT NULL, site_ids TEXT NOT NULL, lead_days INTEGER NOT NULL DEFAULT 7)"),
     db.prepare("CREATE TABLE IF NOT EXISTS settings (id INTEGER PRIMARY KEY, data TEXT NOT NULL)"),
-    db.prepare("CREATE TABLE IF NOT EXISTS requests (id INTEGER PRIMARY KEY, created_at INTEGER NOT NULL, about TEXT NOT NULL, email TEXT NOT NULL, message TEXT NOT NULL, done INTEGER NOT NULL, problem TEXT NOT NULL, moved_at INTEGER NOT NULL DEFAULT 0)"),
+    db.prepare("CREATE TABLE IF NOT EXISTS requests (id INTEGER PRIMARY KEY, created_at INTEGER NOT NULL, about TEXT NOT NULL, email TEXT NOT NULL, message TEXT NOT NULL, done INTEGER NOT NULL, problem TEXT NOT NULL, moved_at INTEGER NOT NULL DEFAULT 0, seen INTEGER NOT NULL DEFAULT 0)"),
     db.prepare("CREATE TABLE IF NOT EXISTS assets (name TEXT PRIMARY KEY, type TEXT NOT NULL, data TEXT NOT NULL) WITHOUT ROWID"),
     db.prepare("CREATE TABLE IF NOT EXISTS activity (id INTEGER PRIMARY KEY, at INTEGER NOT NULL, who TEXT NOT NULL, what TEXT NOT NULL)"),
     db.prepare("CREATE TABLE IF NOT EXISTS logins (ip TEXT PRIMARY KEY, attempts INTEGER NOT NULL, since INTEGER NOT NULL) WITHOUT ROWID"),
@@ -32,6 +32,7 @@ async function createTables(db) {
   const has = (column) => results.at(-1).results.some((row) => row.name === column);
   // Columns added after the first release, for installs that predate them.
   if (!has("lead_days")) await db.prepare("ALTER TABLE maintenance ADD COLUMN lead_days INTEGER NOT NULL DEFAULT 7").run();
+  if (!has("seen")) await db.prepare("ALTER TABLE requests ADD COLUMN seen INTEGER NOT NULL DEFAULT 0").run();
   if (!has("moved_at")) {
     await db.batch([
       db.prepare("ALTER TABLE requests ADD COLUMN moved_at INTEGER NOT NULL DEFAULT 0"),
@@ -122,6 +123,27 @@ export async function removeData(db, { siteIds, from, to, today, incidentsFrom, 
 // Where a request is, as stored in its `done` column.
 export const AREAS = { inbox: 0, archive: 2, done: 1 };
 
+const REQUESTS_SHOWN = 50;
+
+// One screen of requests, newest first, and how many match in each area.
+export async function findRequests(db, { area, search, about, unread, before }) {
+  const where = "(?1 = '' OR instr(lower(message || ' ' || email || ' ' || about), lower(?1)) > 0) AND (?2 = '' OR about = ?2) AND (?3 = 0 OR seen = 0)";
+  const filters = [search, about, unread ? 1 : 0];
+  const [items, counts, abouts] = await db.batch([
+    db.prepare(`SELECT id, created_at, about, email, substr(message, 1, 240) AS start, problem, seen FROM requests WHERE ${where} AND done = ?4 AND id < ?5 ORDER BY id DESC LIMIT ?6`)
+      .bind(...filters, AREAS[area], before || Number.MAX_SAFE_INTEGER, REQUESTS_SHOWN + 1),
+    db.prepare(`SELECT done, COUNT(*) AS n FROM requests WHERE ${where} GROUP BY done`).bind(...filters),
+    db.prepare("SELECT DISTINCT about FROM requests ORDER BY about"),
+  ]);
+  const shown = items.results.slice(0, REQUESTS_SHOWN);
+  return {
+    items: shown,
+    older: items.results.length > REQUESTS_SHOWN ? shown.at(-1).id : null,
+    counts: Object.fromEntries(Object.entries(AREAS).map(([name, done]) => [name, counts.results.find((row) => row.done === done)?.n ?? 0])),
+    abouts: abouts.results.map((row) => row.about),
+  };
+}
+
 // Counted from when a request arrived in the area it's in now.
 export async function deleteOldRequests(db, now, keepDays) {
   const areas = Object.keys(AREAS).filter((area) => keepDays[area] > 0);
@@ -137,7 +159,7 @@ export async function loadVersion(db, now) {
     (SELECT checked_at FROM state WHERE id = 1) AS checked,
     (SELECT MAX(id) FROM activity) AS activity,
     (SELECT MAX(id) FROM requests) AS request,
-    (SELECT COUNT(*) FROM requests WHERE done = 0) AS waiting`).first();
+    (SELECT COUNT(*) FROM requests WHERE done = 0 AND seen = 0) AS waiting`).first();
   const late = row.checked !== null && now - row.checked > 5 * 60_000;
   return { version: [row.checked, late, row.activity, row.request, row.waiting].join("-") };
 }

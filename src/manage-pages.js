@@ -5,7 +5,7 @@ import { html, raw } from "./html.js";
 import { FONT_CSS } from "./partials.js";
 import { uplightIcon } from "./icon.js";
 import { thumbnail } from "./thumbnails.js";
-import { duration, formatTime, toInput } from "./time.js";
+import { dayOf, duration, formatTime, toInput } from "./time.js";
 import { VARIABLES } from "./variables.js";
 
 const MESSAGES = {
@@ -57,6 +57,12 @@ const CSS = html`<style>${raw(FONT_CSS)}
   .toast { position: fixed; bottom: 22px; right: 22px; z-index: 30; max-width: min(380px, calc(100vw - 44px)); margin: 0; padding: 14px 20px; border-radius: 11px; background: var(--ink); color: var(--bg); font-weight: 500; box-shadow: 0 12px 40px #0005; display: flex; align-items: center; gap: 12px; animation: toast .25s ease-out; transition: opacity .3s, translate .3s; } .toast::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: #35b985; flex: none; } .toast.gone { opacity: 0; translate: 0 10px; } @keyframes toast { from { opacity: 0; translate: 0 14px; } } @media (prefers-reduced-motion: reduce) { .toast { animation: none; transition: none; } }
   .bell .face { background: #ffffff1c; color: #fff; } .bell .face svg { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; } .side-end .bell .menu { width: 340px; max-width: 86vw; max-height: 60vh; overflow: auto; padding: 8px 18px; } .bell ol { list-style: none; margin: 0; padding: 0; } .bell li { padding: 11px 0; overflow-wrap: anywhere; line-height: 1.4; } .bell li + li { border-top: 1px solid var(--line); } .bell li .soft { font-size: .92rem; }
   .areas { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 18px; background: var(--line); padding: 4px; border-radius: 11px; width: fit-content; } .areas a { padding: 7px 16px; border-radius: 8px; text-decoration: none; color: var(--soft); font-weight: 600; } .areas a[aria-current] { background: var(--card); color: var(--ink); }
+  .mail { max-width: 1100px; } .filters { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; margin-bottom: 18px; } .filters [type=search] { flex: 1 1 280px; width: auto; background: var(--card); } .filters select { width: auto; max-width: 240px; background: var(--card); } .filters .choice { align-items: center; } .filters .choice input { top: 0; }
+  .card.inbox { list-style: none; margin: 0; padding: 0; overflow: hidden; } .inbox li + li { border-top: 1px solid var(--line); } .inbox a { display: grid; grid-template-columns: 210px minmax(0, 1fr) auto auto; align-items: baseline; gap: 18px; padding: 14px 24px 14px 38px; text-decoration: none; position: relative; } .inbox a:hover { background: var(--well); } .inbox a:focus-visible { outline-offset: -3px; }
+  .inbox .from, .inbox .line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .inbox .line b { font-weight: 500; margin-right: 8px; } .inbox .when { grid-column: 4; color: var(--soft); white-space: nowrap; min-width: 52px; text-align: right; } .inbox .down { white-space: nowrap; font-size: .95rem; }
+  .unread .from, .inbox .unread .line b, .unread .when { font-weight: 700; color: var(--ink); } .unread a::before { content: ""; position: absolute; left: 17px; top: 22px; width: 9px; height: 9px; border-radius: 50%; background: var(--pick); }
+  .hide { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .item.letter { padding: 0 0 18px; border-bottom: 1px solid var(--line); align-items: baseline; } .message { font-size: 1.1rem; line-height: 1.65; margin: 22px 0 0; max-width: 68ch; }
+  @media (max-width: 760px) { .inbox a { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 14px; padding-right: 18px; } .inbox .line { grid-column: 1 / -1; } .inbox .when { grid-area: 1 / 2; } .inbox .down { grid-column: 1 / -1; } }
   .snippet { display: flex; gap: 12px; align-items: flex-start; background: var(--well); border-radius: 8px; padding: 14px 16px; } .snippet code { flex: 1; min-width: 0; overflow-wrap: anywhere; line-height: 1.55; }
   .stats { display: flex; flex-wrap: wrap; gap: 12px 52px; } .stats b { display: block; font-size: 2rem; line-height: 1.15; letter-spacing: -.03em; font-weight: 600; }
   .zone { background: var(--well); border-radius: 8px; padding: 12px 14px; margin: 14px 0 0; } .zone button { margin-top: 8px; display: block; } [hidden] { display: none !important; }
@@ -67,7 +73,7 @@ const CSS = html`<style>${raw(FONT_CSS)}
   .seg { display: flex; background: var(--line); border-radius: 9px; padding: 3px; } .seg button { border: 0; background: none; border-radius: 7px; color: var(--soft); padding: 4px 13px; }
   .seg button[aria-pressed=true] { background: var(--card); color: var(--ink); }
   @media (max-width: 1000px) { .app, .app.open { height: auto; min-height: 100vh; display: block; overflow: visible; } .side { gap: 14px; padding: 16px 14px; overflow: visible; } nav { flex-direction: row; flex-wrap: wrap; } nav a { padding: 7px 11px; } .side-end { margin: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; } .menu { bottom: auto; top: calc(100% + 8px); left: auto; right: 0; } .me summary { max-width: 60vw; }
-    main, .has-view main { height: auto; overflow: visible; padding-right: clamp(20px, 3vw, 48px); } .handle { position: fixed; z-index: 3; } .view { position: fixed; inset: 0 0 0 auto; width: min(94vw, 620px); background: var(--bg); padding: 16px; translate: 100% 0; transition: translate .28s ease, visibility .28s; z-index: 4; } .view > * { min-width: 0; } .open .view { translate: 0 0; box-shadow: 0 0 60px #0007; } }
+    main, .has-view main { height: auto; overflow: visible; padding-right: clamp(20px, 3vw, 48px); } .handle { position: fixed; z-index: 3; top: auto; right: 16px; bottom: 16px; translate: none; writing-mode: horizontal-tb; border-right: 1px solid var(--field); border-radius: 99px; padding: 9px 18px; } main::after { height: 88px; } .view { position: fixed; inset: 0 0 0 auto; width: min(94vw, 620px); background: var(--bg); padding: 16px; translate: 100% 0; transition: translate .28s ease, visibility .28s; z-index: 4; } .view > * { min-width: 0; } .open .view { translate: 0 0; box-shadow: 0 0 60px #0007; } }
   h1 { font-size: 1.9rem; line-height: 1.15; letter-spacing: -.025em; font-weight: 600; margin: 0; } h2 { font-size: 1.25rem; font-weight: 600; letter-spacing: -.01em; margin: 40px 0 14px; } p { margin: 0 0 12px; }
   a { color: inherit; text-underline-offset: .22em; text-decoration-color: var(--field); } a:hover { text-decoration-color: currentColor; } .soft { color: var(--soft); }
   .narrow-list { max-width: 940px; } .head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 20px; }
@@ -128,7 +134,7 @@ function shell({ settings, account, activity, now, tab, title, message, toast = 
   const icon = iconFor(settings);
   return page(title, html`<div class="app has-view" data-tab="${tab}">
   <div class="side"><div class="who"><img src="${icon}" alt=""><span>${settings.title}</span></div>
-    <nav aria-label="Manage">${TABS.map(([id, href, label]) => html`<a href="${href}"${id === tab ? html` aria-current="page"` : ""}>${label}${id === "requests" && html`<span id="live-count" data-live>${waiting > 0 && html`<span class="count" aria-label="${waiting} open">${waiting}</span>`}</span>`}</a>`)}</nav>
+    <nav aria-label="Manage">${TABS.map(([id, href, label]) => html`<a href="${href}"${id === tab ? html` aria-current="page"` : ""}>${label}${id === "requests" && html`<span id="live-count" data-live>${waiting > 0 && html`<span class="count" aria-label="${waiting} unread">${waiting}</span>`}</span>`}</a>`)}</nav>
     <div class="side-end"><a href="/" target="_blank">Open status page</a>
       <details class="me bell"><summary><span class="face">${BELL}</span><span class="who-am-i">Activity</span></summary>
         <div class="menu" id="live-activity" data-live>${activity.length === 0 ? html`<p class="soft" style="margin:8px 0">Nothing yet. Changes you make here are listed for you to look back on.</p>` : html`<ol>${activity.map((a) => html`<li>${a.what}<br><span class="soft">${now - a.at < 60_000 ? "Just now" : formatTime(a.at, settings.timezone)}${a.who && `, ${a.who}`}</span></li>`)}</ol>`}</div></details>
@@ -356,22 +362,51 @@ export function maintenanceForm(ctx, values, id) {
 const AREA_NAMES = { inbox: "Inbox", archive: "Archive", done: "Done" };
 const AREA_EMPTY = { inbox: "Nothing new. Requests from visitors arrive here.", archive: "Nothing archived. Move requests you want to hold on to here.", done: "Nothing here. Requests you've dealt with go in this area." };
 
-export function requestsPage(ctx, items, area, counts) {
+// Like a mail app: the time for today, the date for anything older.
+const shortTime = (ms, now, tz) => formatTime(ms, tz).split(", ")[dayOf(ms, tz) === dayOf(now, tz) ? 1 : 0].replace(/ \S+$/, (end) => (dayOf(ms, tz) === dayOf(now, tz) ? "" : end));
+
+export function requestsPage(ctx, { area, search, about, unread, before }, { items, older, counts, abouts }) {
   const { requests, timezone } = ctx.settings;
   const goesTo = [requests.emailTo && `email to ${requests.emailTo}`, requests.webhook && "your webhook"].filter(Boolean).join(" and ");
   const keep = requests.keepDays[area];
   const arrives = !requests.open ? "The request form is off." : goesTo ? `New requests arrive here and are sent by ${goesTo}.` : "New requests arrive here. They aren't being sent anywhere else yet.";
-  const about = `${area === "inbox" ? `${arrives} ` : ""}${keep ? `Requests are deleted ${keep} days after they get here.` : "Requests stay until you delete them."}`;
-  return shell({ ...ctx, tab: "requests", title: "Requests" }, html`<div class="narrow-list">
+  const note = `${area === "inbox" ? `${arrives} ` : ""}${keep ? `Requests are deleted ${keep} days after they get here.` : "Requests stay until you delete them."}`;
+  const filtered = Boolean(search || about || unread);
+  const link = (changes) => {
+    const all = { in: area === "inbox" ? "" : area, q: search, about, unread: unread ? "1" : "", ...changes };
+    const query = new URLSearchParams(Object.entries(all).filter(([, value]) => value)).toString();
+    return `/manage/requests${query && `?${query}`}`;
+  };
+  return shell({ ...ctx, tab: "requests", title: "Requests" }, html`<div class="mail">
   <div class="head"><h1>Requests</h1><a class="button" href="/manage/requests/settings">Settings</a></div>
-  <div id="live-requests" data-live><nav class="areas" aria-label="Areas" style="flex-direction:row">${Object.entries(AREA_NAMES).map(([id, name]) => html`<a href="/manage/requests${id !== "inbox" && `?in=${id}`}"${id === area && html` aria-current="page"`}>${name} ${counts[id] || ""}</a>`)}</nav>
-  <p class="soft">${about}</p>
-  ${items.length === 0 ? html`<div class="card">${AREA_EMPTY[area]}</div>` : html`<div class="card list">${items.map((r) => html`<div class="item"><div>
-      <span class="name">${r.about}</span><br>
-      <span class="soft">${r.email ? html`<a href="mailto:${r.email}">${r.email}</a>, ` : "No email, "}${formatTime(r.created_at, timezone)}</span>
-      <p class="text" style="margin:8px 0 0">${r.message}</p>${r.problem && html`<p class="down" style="margin:8px 0 0">Not forwarded: ${r.problem}</p>`}
-      ${keep > 0 && html`<p class="soft" style="margin:8px 0 0">Deletes ${formatTime(Math.max(r.moved_at, r.created_at) + keep * DAY_MS, timezone).split(",")[0]}</p>`}</div>
-    <form class="actions" method="post" action="/manage/requests/${r.id}"><input type="hidden" name="from" value="${area}">${Object.entries({ done: "Done", archive: "Archive", inbox: "Back to inbox" }).filter(([id]) => id !== area).map(([id, label]) => html`<button class="small" name="action" value="${id}">${label}</button>`)}<button class="small danger" name="action" value="remove">Delete</button></form></div>`)}</div>`}</div></div>`);
+  <form class="filters" id="filters" method="get" action="/manage/requests" role="search">
+    ${area !== "inbox" && html`<input type="hidden" name="in" value="${area}">`}
+    <input type="search" name="q" value="${search}" maxlength="100" placeholder="Search messages and email addresses" aria-label="Search requests">
+    <select name="about" aria-label="Show requests about"><option value="">About anything</option>${abouts.map((name) => html`<option value="${name}"${name === about && html` selected`}>${name}</option>`)}</select>
+    <label class="choice"><input type="checkbox" name="unread" value="1"${unread && html` checked`}>Unread only</label>
+    <noscript><button>Search</button></noscript></form>
+  <div id="live-requests" data-live><nav class="areas" aria-label="Areas" style="flex-direction:row">${Object.entries(AREA_NAMES).map(([id, name]) => html`<a href="${link({ in: id === "inbox" ? "" : id })}"${id === area && html` aria-current="page"`}>${name} ${counts[id] || ""}</a>`)}</nav>
+  ${items.length === 0 ? html`<div class="card">${filtered ? html`Nothing in ${AREA_NAMES[area]} matches. <a href="${link({ q: "", about: "", unread: "" })}">Clear the filters</a>` : AREA_EMPTY[area]}</div>` : html`<ul class="card inbox">${items.map((r) => html`<li${!r.seen && html` class="unread"`}><a href="/manage/requests/${r.id}">
+      <span class="from">${!r.seen && html`<span class="hide">Unread. </span>`}${r.email || "No email given"}</span>
+      <span class="line"><b>${r.about}</b> <span class="soft">${r.start.replace(/\s+/g, " ")}</span></span>
+      ${r.problem && html`<span class="down">Not forwarded</span>`}
+      <span class="when">${shortTime(r.created_at, ctx.now, timezone)}</span></a></li>`)}</ul>`}
+  ${(older || before > 0) && html`<p class="actions" style="margin-top:16px">${before > 0 && html`<a class="button" href="${link({})}">Newest</a>`}${older && html`<a class="button" href="${link({ before: older })}">Older</a>`}</p>`}
+  <p class="soft" style="margin-top:16px">${note}</p></div></div>`);
+}
+
+export function requestPage(ctx, r, area) {
+  const { requests, timezone, title } = ctx.settings;
+  const keep = requests.keepDays[area];
+  const reply = `mailto:${encodeURIComponent(r.email)}?subject=${encodeURIComponent(`Re: your request to ${title}`)}`;
+  return shell({ ...ctx, tab: "requests", title: `Request about ${r.about}` }, html`<div class="narrow-list">
+  <div class="head"><h1>${r.about}</h1><a href="/manage/requests${area !== "inbox" && `?in=${area}`}">Back to ${AREA_NAMES[area]}</a></div>
+  <section class="card"><div class="item letter"><div><span class="name">${r.email ? html`<a href="mailto:${r.email}">${r.email}</a>` : "No email given"}</span></div><span class="soft">${formatTime(r.created_at, timezone)}</span></div>
+    <p class="text message">${r.message}</p>
+    ${r.problem && html`<p class="note bad" style="margin:24px 0 0">Not forwarded: ${r.problem}</p>`}</section>
+  <form class="actions" method="post" action="/manage/requests/${r.id}" style="margin-top:18px"><input type="hidden" name="from" value="${area}">
+    ${r.email && html`<a class="button primary" href="${reply}">Reply</a>`}${Object.entries({ done: "Move to Done", archive: "Archive", inbox: "Move to Inbox" }).filter(([id]) => id !== area).map(([id, label]) => html`<button name="action" value="${id}">${label}</button>`)}<button name="action" value="unread">Mark as unread</button><button class="danger push" name="action" value="remove">Delete</button></form>
+  ${keep > 0 && html`<p class="soft" style="margin-top:18px">Deletes ${formatTime(Math.max(r.moved_at, r.created_at) + keep * DAY_MS, timezone).split(",")[0]}</p>`}</div>`);
 }
 
 export function requestSettingsPage(ctx, values) {
@@ -387,7 +422,7 @@ export function requestSettingsPage(ctx, values) {
     <div class="card"><p class="soft">Free with your own Cloudflare account. <strong>To</strong> is where you read your mail, and has to be a verified destination address in Cloudflare. <strong>From</strong> can be any address on a domain with Cloudflare email turned on, such as status@yourdomain.com. It doesn't need a mailbox. <a href="https://github.com/TheDrDano/uplight-open-status#send-requests-by-email" target="_blank" rel="noopener">Step-by-step setup</a></p>
       <div class="two"><div class="field"><label for="emailTo">To</label><input id="emailTo" name="emailTo" type="email" value="${values.emailTo}" placeholder="you@example.com"></div>
       <div class="field"><label for="emailFrom">From</label><input id="emailFrom" name="emailFrom" type="email" value="${values.emailFrom}" placeholder="status@yourdomain.com"></div></div>
-      <p class="hint">Leave both empty to turn email off. Replies go to the visitor if they gave an address.</p></div>
+      <p class="hint">Leave both empty to turn email off. Replies go to the visitor if they gave an address. Emails use Uplight's design, in light and dark.</p></div>
     <h2>Send to an automation</h2>
     <div class="card"><label for="webhook">Webhook address</label><input id="webhook" name="webhook" type="url" value="${values.webhook}" placeholder="https://">
       <p class="hint">Works with Discord, Slack, Zapier, Make, n8n or another Cloudflare Worker. Each request is sent as JSON.</p></div>
