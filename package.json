@@ -1,6 +1,6 @@
 {
   "name": "uplight",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "A tiny, themeable status page that runs on one free Cloudflare Worker.",
   "license": "MIT",
   "private": true,

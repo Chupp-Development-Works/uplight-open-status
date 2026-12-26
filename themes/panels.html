@@ -27,6 +27,8 @@
   .days .up { background: var(--up); } .days .partial { background: var(--partial); } .days .down { background: var(--down); }
   .incident { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 24px; padding: 12px 0; border-top: 1px solid var(--line); }
   .ongoing { color: var(--down); }
+  .state.maintenance { color: var(--soft); } .notice { border: 1px solid var(--line); border-radius: 6px; padding: 14px 18px; margin-bottom: 14px; }
+  .text { white-space: pre-line; overflow-wrap: anywhere; } .update { flex-basis: 100%; margin-top: 6px; }
   footer { margin-top: 40px; }
 </style>
 </head>
@@ -36,6 +38,13 @@
     <div><h1>{{title}}</h1><p class="soft">{{description}}</p></div>
     <div><p class="overall {{status}}">{{headline}}</p>{{#updated}}<p class="soft">Last checked {{updated}}</p>{{/updated}}</div>
   </header>
+  {{#maintenance}}
+  <div class="notice">
+    <span class="name">{{title}}</span>
+    <p class="soft">{{#active}}In progress until {{ends}}{{/active}}{{^active}}Scheduled for {{starts}} to {{ends}}{{/active}}{{#affects}}. Affects {{affects}}{{/affects}}</p>
+    {{#details}}<p class="text">{{details}}</p>{{/details}}
+  </div>
+  {{/maintenance}}
   <div class="grid">
     {{#sites}}
     <section class="panel {{status}}">
@@ -52,6 +61,7 @@
   <div class="incident">
     <span><span class="name">{{site}}</span> <span class="{{#ongoing}}ongoing{{/ongoing}}">{{#ongoing}}ongoing for {{duration}}{{/ongoing}}{{^ongoing}}down for {{duration}}{{/ongoing}}</span></span>
     <span class="soft">{{reason}}. {{started}}{{#ended}} to {{ended}}{{/ended}}</span>
+    {{#updates}}<div class="update"><p class="text">{{message}}</p><p class="soft">{{time}}</p></div>{{/updates}}
   </div>
   {{/incidents}}
   <footer class="soft">Powered by Uplight</footer>

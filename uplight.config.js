@@ -1,10 +1,11 @@
-// Pick a theme by changing this path. See "Make a theme" in the readme.
-import theme from "./themes/standard.html";
-
+// Starting settings. Uplight uses this file until the first time you save
+// something at /manage. From then on, /manage is in charge and edits here
+// have no effect.
 export default {
   title: "Example Status",
   description: "Live status for our websites and services.",
-  theme,
+  theme: "standard", // standard, compact, panels or banner
+  timezone: "UTC", // For example "America/Chicago"
 
   // Up to 40 sites. History is stored under `id`, so rename `name` freely
   // but leave `id` alone once a site is live.

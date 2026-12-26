@@ -1,17 +1,20 @@
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
-import { advance, probeAll } from "../src/check.js";
-import { validateConfig } from "../src/config.js";
+import { createSession, isSignedIn, passwordMatches } from "../src/auth.js";
+import { advance, applyResults, probeAll } from "../src/check.js";
+import { newSiteId, validateConfig } from "../src/config.js";
 import { DAY_MS } from "../src/store.js";
 import { compile } from "../src/template.js";
-import { buildView, duration, percent } from "../src/view.js";
+import { duration, fromInput, toInput } from "../src/time.js";
+import { html } from "../src/html.js";
+import { buildView, percent } from "../src/view.js";
 
 const OK = { ok: true, ms: 20 };
 const BAD = { ok: false, ms: null, reason: "Timed out" };
 const NOW = Date.UTC(2026, 11, 26, 12);
 const site = (id, extra) => ({ id, name: id, url: "https://example.com/", ...extra });
-const view = (sites, data) => buildView({ title: "T", sites }, { checkedAt: NOW, sites: {}, days: new Map(), incidents: [], ...data }, NOW);
+const view = (sites, data) => buildView({ title: "T", timezone: "UTC", sites }, { checkedAt: NOW, sites: {}, days: new Map(), incidents: [], updates: [], maintenance: [], ...data }, NOW);
 
 test("one failure is ignored, two mark a site down from the first failure", () => {
   const up = advance(undefined, OK, 1).state;
@@ -77,9 +80,9 @@ test("templates escape values and handle sections", () => {
 });
 
 test("bad configs are rejected", () => {
-  const check = (sites) => () => validateConfig({ title: "T", theme: "", sites });
+  const check = (sites) => () => validateConfig({ title: "T", theme: "a", sites }, { a: "" });
   assert.doesNotThrow(check([site("a")]));
-  assert.throws(check([]), /at least one/);
+  assert.throws(check([site("a", { expect: ["x"] })]), /Status codes/);
   assert.throws(check([site("a"), site("a")]), /twice/);
   assert.throws(check([site("a", { url: "example.com" })]), /http/);
   assert.throws(check([site("a", { link: "javascript:alert(1)" })]), /link/);
@@ -87,12 +90,57 @@ test("bad configs are rejected", () => {
 });
 
 test("every included theme renders with no tags left over", () => {
-  for (const file of readdirSync("themes")) {
+  for (const file of readdirSync("themes").filter((f) => f.endsWith(".html"))) {
     const html = compile(readFileSync(`themes/${file}`, "utf8"))(view([site("a")], {
       sites: { a: { status: "down", ms: null } },
-      incidents: [{ site_id: "a", reason: "HTTP 500", started_at: NOW - 60_000, ended_at: null }],
+      maintenance: [{ title: "Upgrade", details: "Soon", starts_at: NOW + 1, ends_at: NOW + 2, site_ids: '["a"]' }],
+      updates: [{ incident_id: 7, posted_at: NOW, message: "Looking into it" }],
+      incidents: [{ id: 7, site_id: "a", reason: "HTTP 500", started_at: NOW - 60_000, ended_at: null }],
     }));
     assert.doesNotMatch(html, /\{\{|undefined/, file);
-    assert.match(html, /HTTP 500/, file);
+    for (const text of [/HTTP 500/, /Upgrade/, /Affects a/, /Looking into it/]) assert.match(html, text, file);
   }
+});
+
+test("sites in maintenance are not counted, and an open incident is closed", () => {
+  const before = { sites: { a: { status: "down", fails: 3 }, b: { status: "up", fails: 0 } }, today: { a: [5, 3] } };
+  const after = applyResults(before, { b: OK }, ["a"], 9);
+  assert.equal(after.sites.a.status, "maintenance");
+  assert.deepEqual(after.today, { a: [5, 3], b: [1, 0] });
+  assert.deepEqual(after.closed, ["a"]);
+  assert.equal(view([site("a"), site("b")], { sites: after.sites }).status, "maintenance");
+});
+
+test("no sites is not an outage", () => assert.equal(view([], {}).status, "pending"));
+
+test("local times convert both ways, across daylight saving", () => {
+  const tz = "America/Chicago";
+  assert.equal(fromInput("2026-12-26T01:53", tz), Date.UTC(2026, 11, 26, 7, 53));
+  assert.equal(fromInput("2026-07-01T01:53", tz), Date.UTC(2026, 6, 1, 6, 53));
+  assert.equal(fromInput("2026-03-08T03:30", tz), Date.UTC(2026, 2, 8, 8, 30));
+  assert.equal(toInput(Date.UTC(2026, 11, 26, 7, 53), tz), "2026-12-26T01:53");
+  assert.ok(Number.isNaN(fromInput("soon", tz)));
+});
+
+test("site ids are made from names and never clash", () => {
+  assert.equal(newSiteId("My Café!", []), "my-cafe");
+  assert.equal(newSiteId("API", [site("api"), site("api-2")]), "api-3");
+  assert.equal(newSiteId("日本", []), "site");
+});
+
+test("passwords and sessions", async () => {
+  const password = "correct horse battery";
+  assert.equal(await passwordMatches(password, password), true);
+  assert.equal(await passwordMatches("wrong", password), false);
+  assert.equal(await passwordMatches("", password), false);
+  const signedIn = (cookie, pw = password, at = NOW) => isSignedIn(new Request("https://x/", { headers: { Cookie: `uplight_session=${cookie}` } }), pw, at);
+  const session = await createSession(password, NOW);
+  assert.equal(await signedIn(session), true);
+  assert.equal(await signedIn(session, "a different password"), false);
+  assert.equal(await signedIn(session, password, NOW + 8 * DAY_MS), false);
+  assert.equal(await signedIn(`${Number(session.split(".")[0]) + 1}.${session.split(".")[1]}`), false);
+});
+
+test("manage pages escape values", () => {
+  assert.equal(html`<b>${"<i>"}</b>${[html`<p>`, "&"]}${false}${undefined}`.text, "<b>&lt;i&gt;</b><p>&amp;");
 });

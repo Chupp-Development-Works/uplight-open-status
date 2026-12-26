@@ -66,3 +66,23 @@ export function advance(previous, result, at) {
     downChecks: justWentDown ? FAILURES_BEFORE_DOWN : isDown ? 1 : 0,
   };
 }
+
+// Combines a run's results with what was stored before. Sites without a result
+// (removed, or in maintenance) have any open incident closed.
+export function applyResults(before, results, paused, at) {
+  const sites = {};
+  const today = { ...before.today };
+  const opened = [];
+  const closed = Object.keys(before.sites).filter((id) => before.sites[id].status === "down" && !results[id]);
+
+  for (const id of paused) sites[id] = { status: "maintenance", fails: 0, ms: null };
+  for (const [id, result] of Object.entries(results)) {
+    const { state, event, downChecks } = advance(before.sites[id], result, at);
+    sites[id] = state;
+    const [total, down] = today[id] ?? [0, 0];
+    today[id] = [total + 1, Math.min(total + 1, down + downChecks)];
+    if (event === "down") opened.push({ siteId: id, reason: result.reason, startedAt: state.failingSince });
+    if (event === "recovered") closed.push(id);
+  }
+  return { sites, today, opened, closed };
+}

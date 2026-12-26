@@ -4,7 +4,7 @@
 //   {{^name}}...{{/name}}  shows if the value is empty
 const TAG = /\{\{\s*([#^/]?)\s*([\w.]+)\s*\}\}/g;
 const ESCAPES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
-const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (c) => ESCAPES[c]);
+export const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (c) => ESCAPES[c]);
 
 function parse(source) {
   const root = { children: [] };

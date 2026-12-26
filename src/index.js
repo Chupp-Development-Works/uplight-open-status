@@ -1,40 +1,40 @@
+import themes from "../themes/index.js";
 import userConfig from "../uplight.config.js";
-import { advance, probeAll } from "./check.js";
+import { applyResults, probeAll } from "./check.js";
 import { validateConfig } from "./config.js";
+import { handleManage } from "./manage.js";
 import { DAY_MS, ensureSchema, loadForCheck, loadForPage, saveCheck } from "./store.js";
 import { compile } from "./template.js";
 import { buildView } from "./view.js";
 
-const config = validateConfig(userConfig);
-const renderTheme = compile(config.theme);
+const defaults = validateConfig(userConfig, themes);
 
 const PAGE_CACHE_MS = 15_000;
 let page = { html: "", builtAt: 0 };
 
+const compiled = new Map();
+function renderTheme(name, view) {
+  // A theme can be deleted from the code while it's still the saved choice.
+  const key = Object.hasOwn(themes, name) ? name : Object.keys(themes)[0];
+  if (!compiled.has(key)) compiled.set(key, compile(themes[key]));
+  return compiled.get(key)(view);
+}
+
 async function runChecks(db, at) {
   await ensureSchema(db);
   const day = Math.floor(at / DAY_MS);
-  const before = await loadForCheck(db, day);
+  const before = await loadForCheck(db, day, at, defaults);
   if (at <= before.checkedAt) return; // Cron can deliver the same minute twice.
 
-  const results = await probeAll(config.sites);
-  const sites = {};
-  const today = before.today;
-  const opened = [];
-  // A site removed from the config while down would otherwise stay open forever.
-  const closed = Object.keys(before.sites).filter(
-    (id) => before.sites[id].status === "down" && !results[id],
-  );
+  const { sites } = before.settings;
+  const paused = sites.map((s) => s.id).filter((id) => before.paused.has(id));
+  const results = await probeAll(sites.filter((s) => !before.paused.has(s.id)));
+  await saveCheck(db, { at, day, ...applyResults(before, results, paused, at) });
+}
 
-  for (const [id, result] of Object.entries(results)) {
-    const { state, event, downChecks } = advance(before.sites[id], result, at);
-    sites[id] = state;
-    const [total, down] = today[id] ?? [0, 0];
-    today[id] = [total + 1, Math.min(total + 1, down + downChecks)];
-    if (event === "down") opened.push({ siteId: id, reason: result.reason, startedAt: state.failingSince });
-    if (event === "recovered") closed.push(id);
-  }
-  await saveCheck(db, { at, day, sites, today, opened, closed });
+async function renderPublic(db, now, theme) {
+  const data = await loadForPage(db, now, defaults);
+  return renderTheme(theme ?? data.settings.theme, buildView(data.settings, data, now));
 }
 
 async function getPage(db) {
@@ -42,7 +42,7 @@ async function getPage(db) {
   // Keeps a rush of visitors during an outage from rebuilding the page each time.
   if (now - page.builtAt > PAGE_CACHE_MS) {
     await ensureSchema(db);
-    page = { html: renderTheme(buildView(config, await loadForPage(db, now), now)), builtAt: now };
+    page = { html: await renderPublic(db, now), builtAt: now };
   }
   return page.html;
 }
@@ -53,7 +53,18 @@ export default {
   },
 
   async fetch(request, env) {
-    if (new URL(request.url).pathname !== "/") return new Response("Not found", { status: 404 });
+    const { pathname } = new URL(request.url);
+    if (pathname === "/manage" || pathname.startsWith("/manage/")) {
+      return handleManage(request, env, {
+        defaults,
+        themes,
+        renderPublic: (theme) => renderPublic(env.DB, Date.now(), theme),
+        onChange: () => {
+          page.builtAt = 0;
+        },
+      });
+    }
+    if (pathname !== "/") return new Response("Not found", { status: 404 });
     if (request.method !== "GET" && request.method !== "HEAD") {
       return new Response("Method not allowed", { status: 405, headers: { Allow: "GET, HEAD" } });
     }

@@ -24,6 +24,8 @@
   .state.up { color: var(--up); } .state.down { color: var(--down); font-weight: 600; } .state.pending { color: var(--soft); }
   .incident { display: grid; grid-template-columns: 200px 1fr; gap: 4px 32px; padding: 18px 0; border-bottom: 1px solid var(--line); }
   .ongoing { color: var(--down); font-weight: 600; }
+  .state.maintenance { color: var(--soft); } .notice { border-bottom: 1px solid var(--line); padding: 18px 0; }
+  .text { white-space: pre-line; overflow-wrap: anywhere; } .update { margin-top: 10px; }
   footer { padding: 48px 0; }
   @media (max-width: 600px) { .incident { grid-template-columns: 1fr; } h1 { margin-bottom: 36px; } }
 </style>
@@ -35,6 +37,13 @@
   <p>{{#updated}}Last checked {{updated}}{{/updated}}{{^updated}}{{description}}{{/updated}}</p>
 </div></div>
 <main class="wrap">
+  {{#maintenance}}
+  <div class="notice">
+    <span class="name">{{title}}</span>
+    <p class="soft">{{#active}}In progress until {{ends}}{{/active}}{{^active}}Scheduled for {{starts}} to {{ends}}{{/active}}{{#affects}}. Affects {{affects}}{{/affects}}</p>
+    {{#details}}<p class="text">{{details}}</p>{{/details}}
+  </div>
+  {{/maintenance}}
   <h2>Services</h2>
   <div class="list">
     {{#sites}}
@@ -50,7 +59,7 @@
   {{#incidents}}
   <div class="incident">
     <span class="soft">{{started}}</span>
-    <div><span class="name">{{site}}</span><br><span class="{{#ongoing}}ongoing{{/ongoing}}">{{#ongoing}}Ongoing for {{duration}}{{/ongoing}}{{^ongoing}}Down for {{duration}}{{/ongoing}}</span><br><span class="soft">{{reason}}{{#ended}}. Resolved {{ended}}{{/ended}}</span></div>
+    <div><span class="name">{{site}}</span><br><span class="{{#ongoing}}ongoing{{/ongoing}}">{{#ongoing}}Ongoing for {{duration}}{{/ongoing}}{{^ongoing}}Down for {{duration}}{{/ongoing}}</span><br><span class="soft">{{reason}}{{#ended}}. Resolved {{ended}}{{/ended}}</span>{{#updates}}<div class="update"><p class="text">{{message}}</p><p class="soft">{{time}}</p></div>{{/updates}}</div>
   </div>
   {{/incidents}}
   <footer class="soft">Powered by Uplight</footer>

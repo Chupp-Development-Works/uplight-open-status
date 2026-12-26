@@ -10,6 +10,8 @@
   @media (prefers-color-scheme: dark) {
     :root { --bg: #10191c; --card: #182428; --ink: #e6eff1; --soft: #93abb1; --line: #2a3a3f; --up: #3fb890; --partial: #e8ac3a; --down: #f0705f; --none: #34474d; }
   }
+  .state.maintenance { color: var(--soft); } .notice { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 20px; margin-bottom: 16px; }
+  .text { white-space: pre-line; overflow-wrap: anywhere; } .update { margin-top: 8px; }
   .card:empty { display: none; }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 system-ui, sans-serif; }
@@ -44,6 +46,13 @@
     {{#updated}}<span class="soft">Last checked {{updated}}</span>{{/updated}}
   </div>
 
+  {{#maintenance}}
+  <div class="notice">
+    <span class="name">{{title}}</span>
+    <p class="soft">{{#active}}In progress until {{ends}}{{/active}}{{^active}}Scheduled for {{starts}} to {{ends}}{{/active}}{{#affects}}. Affects {{affects}}{{/affects}}</p>
+    {{#details}}<p class="text">{{details}}</p>{{/details}}
+  </div>
+  {{/maintenance}}
   <div class="card">
     {{#sites}}
     <div class="site">
@@ -63,6 +72,7 @@
     <div class="incident">
       <div class="row"><span class="name">{{site}}</span><span class="state {{#ongoing}}down{{/ongoing}}">{{#ongoing}}Ongoing, {{/ongoing}}{{duration}}</span></div>
       <p class="soft">{{reason}}. {{started}}{{#ended}} to {{ended}}{{/ended}}</p>
+      {{#updates}}<div class="update"><p class="text">{{message}}</p><p class="soft">{{time}}</p></div>{{/updates}}
     </div>
     {{/incidents}}</div>
   <footer class="soft">Powered by Uplight</footer>
