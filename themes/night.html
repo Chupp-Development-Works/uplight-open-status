@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="refresh" content="60">
+<title>{{title}}: {{headline}}</title>
+<style>
+  /* An apartment block at night. A lit window means the site is up. */
+  :root { color-scheme: dark; --sky: #131a33; --wall: #2b2438; --frame: #17131f; --lit: #ffcf70; --ink: #f4ecdd; --soft: #b3a9bd; --red: #ff8571; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; background: linear-gradient(#0b1022, var(--sky) 60%, #2a2747); color: var(--ink); font: 16px/1.5 Georgia, "Times New Roman", serif; }
+  main { max-width: 980px; margin: 0 auto; padding: 56px 20px 0; }
+  header { margin-bottom: 40px; }
+  h1 { margin: 0; font-size: 1.1rem; font-weight: normal; color: var(--soft); }
+  .headline { margin: 4px 0; font-size: clamp(2rem, 7vw, 3.6rem); line-height: 1.08; text-wrap: balance; }
+  .soft { color: var(--soft); font-size: .92rem; margin: 0; }
+  .block { background: var(--wall); border-top: 14px solid #3a314a; padding: 36px clamp(16px, 5vw, 48px) 44px; display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 36px 28px; }
+  .window { height: 150px; border: 7px solid var(--frame); background: #0e0c14; position: relative; }
+  .window::before, .window::after { content: ""; position: absolute; background: var(--frame); }
+  .window::before { left: calc(50% - 3px); width: 6px; top: 0; bottom: 0; }
+  .window::after { top: 38%; height: 6px; left: 0; right: 0; }
+  .window.up { background: linear-gradient(#ffe2a0, var(--lit)); box-shadow: 0 0 46px 4px #ffcf7055; }
+  .window.pending { background: #57482f; }
+  .window.down { outline: 2px solid var(--red); outline-offset: 3px; }
+  .sill { height: 8px; margin: 0 -6px 12px; background: #4a4059; }
+  .name { font-size: 1.1rem; overflow-wrap: anywhere; } a { color: inherit; }
+  .down-text { color: var(--red); }
+  .days { display: flex; height: 8px; margin: 8px 0 4px; }
+  .days i { flex: 1; background: #453b54; } .days .up { background: var(--lit); } .days .partial { background: #d98039; } .days .down { background: var(--red); }
+  .street { background: #0d0b13; box-shadow: 0 0 0 100vmax #0d0b13; clip-path: inset(0 -100vmax); padding: 36px 0 64px; }
+  h2 { font-size: 1.4rem; font-weight: normal; margin: 0 0 12px; }
+  ul { list-style: none; margin: 0 0 36px; padding: 0; } li { padding: 10px 0; border-bottom: 1px solid #2b2438; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>{{title}}</h1>
+    <p class="headline">{{#isUp}}Every light is on.{{/isUp}}{{#isPartial}}Some lights are out.{{/isPartial}}{{#isDown}}All the lights are out.{{/isDown}}{{#isPending}}Finding the light switch.{{/isPending}}{{#isDelayed}}We can't see the lights right now.{{/isDelayed}}</p>
+    <p class="soft">{{headline}}.{{#updated}} Last checked {{updated}}.{{/updated}}</p>
+  </header>
+  <div class="block">
+    {{#sites}}
+    <div>
+      <div class="window {{status}}"></div>
+      <div class="sill"></div>
+      <div class="name">{{#link}}<a href="{{link}}">{{name}}</a>{{/link}}{{^link}}{{name}}{{/link}}</div>
+      <p class="soft"><span class="{{#isDown}}down-text{{/isDown}}">{{statusText}}</span>{{#response}}, {{response}}{{/response}}</p>
+      <div class="days" role="img" aria-label="{{uptime}} uptime over {{historyDays}} days">{{#days}}<i class="{{status}}" title="{{label}}"></i>{{/days}}</div>
+      <p class="soft">{{uptime}}{{#updated}} over {{historyDays}} days{{/updated}}</p>
+    </div>
+    {{/sites}}
+  </div>
+  <div class="street">
+    <h2>Past outages</h2>
+    {{^incidents}}<p class="soft">None in the last {{historyDays}} days.</p>{{/incidents}}
+    <ul>
+      {{#incidents}}
+      <li>{{site}}: {{#ongoing}}<span class="down-text">out for {{duration}} so far</span>{{/ongoing}}{{^ongoing}}out for {{duration}}{{/ongoing}}<p class="soft">{{reason}}. {{started}}{{#ended}} to {{ended}}{{/ended}}</p></li>
+      {{/incidents}}
+    </ul>
+    <p class="soft">Powered by Uplight</p>
+  </div>
+</main>
+</body>
+</html>

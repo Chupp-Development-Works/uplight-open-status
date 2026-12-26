@@ -1,0 +1,21 @@
+{
+  "name": "uplight",
+  "version": "0.1.0",
+  "description": "A tiny, themeable status page that runs on one free Cloudflare Worker.",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --test-scheduled",
+    "test": "node --test",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.177.0"
+  },
+  "cloudflare": {
+    "bindings": {
+      "DB": { "description": "Stores uptime history and incidents. Tables are created automatically." }
+    }
+  }
+}

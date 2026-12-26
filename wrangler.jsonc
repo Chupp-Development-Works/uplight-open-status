@@ -1,0 +1,10 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "uplight",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "triggers": { "crons": ["* * * * *"] },
+  // No database_id on purpose: Wrangler creates the database on first deploy.
+  "d1_databases": [{ "binding": "DB", "database_name": "uplight" }],
+  "observability": { "enabled": true }
+}

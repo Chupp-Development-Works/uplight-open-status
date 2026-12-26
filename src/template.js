@@ -1,0 +1,59 @@
+// A small Mustache-style template engine for themes:
+//   {{name}}               value, always HTML-escaped
+//   {{#name}}...{{/name}}  repeats for a list, or shows once if the value is set
+//   {{^name}}...{{/name}}  shows if the value is empty
+const TAG = /\{\{\s*([#^/]?)\s*([\w.]+)\s*\}\}/g;
+const ESCAPES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (c) => ESCAPES[c]);
+
+function parse(source) {
+  const root = { children: [] };
+  const stack = [root];
+  let position = 0;
+  for (const match of source.matchAll(TAG)) {
+    const [tag, kind, name] = match;
+    const parent = stack.at(-1);
+    parent.children.push(source.slice(position, match.index));
+    position = match.index + tag.length;
+    if (kind === "/") {
+      if (parent.name !== name) throw new Error(`Theme error: {{/${name}}} does not close ${parent.name ? `{{#${parent.name}}}` : "anything"}`);
+      stack.pop();
+    } else {
+      const node = { kind, name, children: [] };
+      parent.children.push(node);
+      if (kind) stack.push(node);
+    }
+  }
+  if (stack.length > 1) throw new Error(`Theme error: {{#${stack.at(-1).name}}} is never closed`);
+  root.children.push(source.slice(position));
+  return root.children;
+}
+
+function lookup(scopes, name) {
+  for (let i = scopes.length - 1; i >= 0; i--) {
+    if (Object.hasOwn(scopes[i], name)) return scopes[i][name];
+  }
+  return undefined;
+}
+
+function render(nodes, scopes) {
+  let out = "";
+  for (const node of nodes) {
+    if (typeof node === "string") {
+      out += node;
+      continue;
+    }
+    const value = lookup(scopes, node.name);
+    const isSet = Array.isArray(value) ? value.length > 0 : Boolean(value);
+    if (!node.kind) out += escapeHtml(value ?? "");
+    else if (node.kind === "^") out += isSet ? "" : render(node.children, scopes);
+    else if (Array.isArray(value)) for (const item of value) out += render(node.children, [...scopes, item]);
+    else if (isSet) out += render(node.children, scopes);
+  }
+  return out;
+}
+
+export function compile(source) {
+  const nodes = parse(source);
+  return (view) => render(nodes, [view]);
+}
