@@ -88,6 +88,22 @@ if (bannerSite) {
   });
 }
 
+function fade(toast) {
+  setTimeout(() => {
+    toast.classList.add("gone");
+    setTimeout(() => toast.remove(), 400);
+  }, 5000);
+}
+function say(message) {
+  document.querySelector(".toast")?.remove();
+  const toast = document.createElement("p");
+  toast.className = "toast";
+  toast.setAttribute("role", "status");
+  toast.textContent = message;
+  document.body.append(toast);
+  fade(toast);
+}
+
 const toast = document.querySelector(".toast");
 if (toast) {
   // Reloading the page shouldn't announce the same thing again.
@@ -95,10 +111,7 @@ if (toast) {
   address.searchParams.delete("message");
   address.searchParams.delete("days");
   history.replaceState(null, "", address);
-  setTimeout(() => {
-    toast.classList.add("gone");
-    setTimeout(() => toast.remove(), 400);
-  }, 5000);
+  fade(toast);
 }
 
 // One tooltip for anything with data-tip, by mouse or keyboard.
@@ -300,7 +313,7 @@ async function update() {
     const fresh = next.getElementById(region.id);
     if (!fresh || fresh.innerHTML === lastHtml.get(region.id)) continue;
     // Replacing a button under a click, or one reached by keyboard, would lose it.
-    if (region.matches(":active") || region.contains(document.activeElement)) {
+    if (region.matches(":active") || region.querySelector(".dragging") || region.contains(document.activeElement)) {
       skipped = true;
       continue;
     }
@@ -332,6 +345,169 @@ async function poll() {
 }
 poll();
 setInterval(poll, LIVE_MS);
+
+// Sites: drag a site by its grip, or anywhere on it with a mouse. Folders move by
+// their grip, and take their sites along.
+const board = document.getElementById("live-sites");
+if (board) {
+  let drag = null;
+
+  const arrangement = () =>
+    JSON.stringify([...board.querySelectorAll(".group")].map((group) => ({ folder: group.dataset.folder, ids: [...group.querySelectorAll("[data-id]")].map((card) => card.dataset.id) })));
+  let saved = arrangement();
+  let saving = Promise.resolve();
+
+  // One at a time, so a quick second move can't be overtaken by the first.
+  const keep = () => {
+    saving = saving.then(async () => {
+      const groups = arrangement();
+      if (groups === saved) return;
+      try {
+        const response = await fetch("/manage/arrange", { method: "POST", body: new URLSearchParams({ groups }) });
+        // A signed-out page answers with a redirect or the sign-in page.
+        if (response.status !== 204) throw new Error();
+        saved = groups;
+        say("Order saved.");
+        refresh();
+        await update();
+        if (!board.querySelector(".dragging")) saved = arrangement();
+      } catch {
+        say("The new order couldn't be saved. Reload the page and try again.");
+      }
+    });
+  };
+
+  const itemOf = (element) => {
+    const head = element.closest(".folder-head");
+    return head ? head.closest(".group") : element.closest("[data-id]");
+  };
+  const isFolder = (item) => item.classList.contains("group");
+
+  // Where the pointer is decides where the item goes. Past the middle of
+  // another one means after it.
+  function place(x, y) {
+    const { item } = drag;
+    const under = document.elementFromPoint(x, y);
+    if (!under || !board.contains(under)) return;
+    if (isFolder(item)) {
+      const other = under.closest(".group");
+      if (!other || other === item) return;
+      const box = other.getBoundingClientRect();
+      const before = y < box.top + box.height / 2;
+      // Sites without a folder always come first.
+      if (before && !other.dataset.folder) return;
+      if ((before ? other.previousElementSibling : other.nextElementSibling) !== item) other[before ? "before" : "after"](item);
+      return;
+    }
+    const other = under.closest("[data-id]");
+    if (other === item) return;
+    if (other) {
+      const box = other.getBoundingClientRect();
+      const oneColumn = box.width * 1.5 > other.parentElement.clientWidth;
+      const before = oneColumn ? y < box.top + box.height / 2 : x < box.left + box.width / 2;
+      if ((before ? other.previousElementSibling : other.nextElementSibling) !== item) other[before ? "before" : "after"](item);
+      return;
+    }
+    const list = under.closest(".group")?.querySelector(".modules");
+    if (list && list !== item.parentElement) list.append(item);
+  }
+
+  function begin() {
+    const { item } = drag;
+    const model = isFolder(item) ? item.querySelector(".folder-head") : item;
+    const box = model.getBoundingClientRect();
+    const ghost = model.cloneNode(true);
+    ghost.classList.add("ghost");
+    ghost.setAttribute("aria-hidden", "true");
+    ghost.style.width = `${box.width}px`;
+    document.body.append(ghost);
+    Object.assign(drag, { ghost, dx: drag.x - box.left, dy: drag.y - box.top, parent: item.parentElement, next: item.nextElementSibling });
+    // Keeps the page still under the pointer when a group loses its last site.
+    for (const list of board.querySelectorAll(".modules")) list.style.minHeight = `${list.offsetHeight}px`;
+    getSelection().removeAllRanges();
+    tip.hidden = true;
+    item.classList.add("dragging");
+    document.documentElement.classList.add("is-dragging");
+    requestAnimationFrame(follow);
+  }
+
+  // Also scrolls when the pointer is near the top or bottom.
+  function follow() {
+    if (!drag?.ghost) return;
+    const { ghost, x, y, dx, dy } = drag;
+    let moved = x !== drag.lastX || y !== drag.lastY;
+    drag.lastX = x;
+    drag.lastY = y;
+    ghost.style.left = `${x - dx}px`;
+    ghost.style.top = `${y - dy}px`;
+    const edge = 70;
+    const by = y < edge ? y - edge : y > innerHeight - edge ? y - innerHeight + edge : 0;
+    if (by) {
+      let box = board;
+      while (box.parentElement && !(box.scrollHeight > box.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(box).overflowY))) box = box.parentElement;
+      const before = box.scrollTop;
+      box.scrollBy(0, by / 4);
+      moved ||= box.scrollTop !== before;
+    }
+    // Only when something moved, or the page shifting would count as a move.
+    if (moved) place(x, y);
+    requestAnimationFrame(follow);
+  }
+
+  function end(cancelled) {
+    const { item, ghost, parent, next } = drag;
+    drag = null;
+    if (!ghost) return;
+    ghost.remove();
+    for (const list of board.querySelectorAll(".modules")) list.style.minHeight = "";
+    item.classList.remove("dragging");
+    document.documentElement.classList.remove("is-dragging");
+    document.activeElement?.blur(); // The grip would keep this part of the page from updating.
+    if (cancelled) parent.insertBefore(item, next);
+    else keep();
+  }
+
+  board.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0 || !event.isPrimary) return;
+    const grip = event.target.closest(".grip");
+    if (!grip && (event.pointerType !== "mouse" || event.target.closest("a, button, input, summary, .folder-head"))) return;
+    const item = itemOf(event.target);
+    if (item) drag = { item, x: event.clientX, y: event.clientY, startX: event.clientX, startY: event.clientY };
+  });
+  document.addEventListener("pointermove", (event) => {
+    if (!drag || !event.isPrimary) return;
+    drag.x = event.clientX;
+    drag.y = event.clientY;
+    // A few pixels of leeway, so a click isn't taken for a drag.
+    if (!drag.ghost && Math.hypot(drag.x - drag.startX, drag.y - drag.startY) > 5) begin();
+  });
+  document.addEventListener("pointerup", () => drag && end(false));
+  document.addEventListener("pointercancel", () => drag && end(true));
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && drag) return end(true);
+    const grip = event.target.closest?.("#live-sites .grip");
+    const step = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1 }[event.key];
+    if (!grip || !step || drag) return;
+    event.preventDefault();
+    const item = itemOf(grip);
+    const other = step < 0 ? item.previousElementSibling : item.nextElementSibling;
+    if (isFolder(item)) {
+      if (!other || !other.dataset.folder) return;
+      other[step < 0 ? "before" : "after"](item);
+    } else if (other) {
+      other[step < 0 ? "before" : "after"](item);
+    } else {
+      // Past the end of a folder is the next one.
+      const group = item.closest(".group");
+      const list = (step < 0 ? group.previousElementSibling : group.nextElementSibling)?.querySelector(".modules");
+      if (!list) return;
+      list[step < 0 ? "append" : "prepend"](item);
+    }
+    grip.focus();
+    grip.scrollIntoView({ block: "nearest" });
+    keep();
+  });
+}
 
 // A newer version on GitHub.
 fetch("/manage/update.json").then((response) => response.json()).then(({ latest }) => {

@@ -123,6 +123,7 @@ export async function handleManage(request, env, { access, defaults, themes, ren
   let response;
   if (section === "" && !isPost) response = await showSites(route);
   else if (section === "sites" && id) response = await sites(route, save);
+  else if (section === "arrange" && isPost && !id) response = await arrange(route, save);
   else if (section === "folders" && isPost && !action) response = await folders(route, save);
   else if (section === "look" && !id) response = await look(route, save);
   else if (section === "incidents") response = await incidents(route);
@@ -155,30 +156,45 @@ async function showSites({ db, ctx }) {
 
 const flatten = (groups) => groups.flatMap((g) => g.sites);
 
-// Moves an item one place in its list. False if it's already at that end.
-function swap(list, item, by) {
-  const from = list.indexOf(item);
-  const to = from + (by === "-1" ? -1 : 1);
-  if (to < 0 || to >= list.length) return false;
-  [list[from], list[to]] = [list[to], list[from]];
-  return true;
+// Saves an arrangement made by dragging: [{ folder, ids }], in order. It comes
+// from a page that may be a little old, so sites it doesn't mention keep their
+// folder and go last, and ones it does but that are gone are skipped.
+async function arrange({ log, settings, form }, save) {
+  let groups;
+  try {
+    groups = JSON.parse(text(form, "groups"));
+    if (!groups.every((g) => typeof g.folder === "string" && Array.isArray(g.ids))) throw new Error();
+  } catch {
+    return new Response("Not an arrangement", { status: 400 });
+  }
+  const left = new Map(settings.sites.map((s) => [s.id, s]));
+  const known = new Set(settings.sites.map((s) => s.folder ?? ""));
+  const arranged = [];
+  for (const { folder, ids } of groups) {
+    for (const id of ids) {
+      const site = left.get(id);
+      if (!site) continue;
+      left.delete(id);
+      const { folder: old, ...rest } = site;
+      // Folders are made and renamed elsewhere, so an unknown one means it was
+      // renamed in the meantime.
+      const to = known.has(folder) || folder === "" ? folder : old;
+      arranged.push(to ? { ...rest, folder: to } : rest);
+    }
+  }
+  const list = flatten(groupSites([...arranged, ...left.values()]));
+  const same = list.every((s, i) => s.id === settings.sites[i].id && s.folder === settings.sites[i].folder);
+  if (!same) {
+    await save({ sites: list });
+    await log("Rearranged the sites");
+  }
+  return new Response(null, { status: 204 });
 }
 
 // A folder is only a name that its sites share, so there's nothing else to save.
 async function folders({ log, settings, form, id }, save) {
   const name = text(form, "folder");
-  const groups = groupSites(settings.sites);
-  const group = groups.find((g) => g.folder === name);
-  if (!name || !group) return null;
-  if (id === "move") {
-    const named = groups.filter((g) => g.folder);
-    if (swap(named, group, text(form, "by"))) {
-      await save({ sites: flatten([...groups.filter((g) => !g.folder), ...named]) });
-      await log(`Moved the folder ${name}`);
-    }
-    return redirect("/manage");
-  }
-  if (id !== "rename") return null;
+  if (id !== "rename" || !name || !settings.sites.some((s) => s.folder === name)) return null;
   // No name takes the sites out of the folder.
   const to = form.get("action") === "ungroup" ? "" : text(form, "name").replace(/\s+/g, " ").slice(0, MAX_FOLDER_NAME);
   const renamed = settings.sites.map((s) => {
@@ -204,15 +220,6 @@ async function sites({ log, db, now, settings, ctx, isPost, form, id, action }, 
     await removeAsset(db, `site:${id}`);
     await log(`Removed the site ${list[index].name}`);
     return redirect("/manage", "removed");
-  }
-  if (action === "move" && !isNew) {
-    // Up and down stay within the site's folder.
-    const groups = groupSites(list);
-    if (swap(groups.find((g) => g.sites.includes(list[index])).sites, list[index], text(form, "by"))) {
-      await save({ sites: flatten(groups) });
-      await log(`Moved ${list[index].name}`);
-    }
-    return redirect("/manage");
   }
   if (action) return null;
 

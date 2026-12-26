@@ -45,6 +45,9 @@ const CSS = html`<style>${raw(FONT_CSS)}
   .handle { position: absolute; right: 0; top: 50%; translate: 0 -50%; writing-mode: vertical-rl; border-radius: 10px 0 0 10px; border-right: 0; padding: 18px 9px; z-index: 2; }
   .modules { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(330px, 100%), 1fr)); gap: 18px; } .modules > .wide { grid-column: 1 / -1; } .modules .card > h2:first-child { margin-top: 0; } .modules .field:last-child, .modules .card > p:last-child { margin-bottom: 0; }
   .side-end .update[hidden] { display: none; } .side-end .update { display: block; padding: 10px 14px; border-radius: 9px; background: #ffd63d; color: #1d1700; font-weight: 600; text-decoration: none; } .side-end .update:hover { background: #ffe06b; } ol { padding-left: 1.3em; margin: 6px 0 0; } ol li { margin-top: 5px; }
+  .grip { margin-left: auto; border-color: transparent; background: none; cursor: grab; touch-action: none; } .grip svg { stroke-width: 2.6; } .folder-head .grip { margin: 0 -8px 0 -9px; }
+  .dragging { opacity: .35; outline: 2px dashed var(--pick); outline-offset: 2px; border-radius: 12px; } .ghost { position: fixed; z-index: 40; margin: 0; pointer-events: none; box-shadow: 0 18px 44px #0005; rotate: 1.2deg; } .folder-head.ghost { background: var(--card); padding: 12px 18px; border-radius: 12px; }
+  .is-dragging, .is-dragging * { cursor: grabbing !important; user-select: none; } .group > .modules:empty { min-height: 72px; border: 2px dashed var(--field); border-radius: 12px; } .is-dragging .handle { visibility: hidden; } .group[data-folder=""] > .modules:empty::before { content: "Drag a site here to take it out of its folder"; margin: auto; color: var(--soft); }
   .folder-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin: 38px 0 14px; } .folder-head h2 { margin: 0; } .folder-head form { margin: 0; } .folder-head .rename { margin: 0; } .rename summary { cursor: pointer; color: var(--soft); text-decoration: underline; text-underline-offset: .2em; list-style: none; } .rename summary::-webkit-details-marker { display: none; } .rename[open] summary { display: none; } .rename input { width: 220px; }
   .site-card { display: flex; flex-direction: column; gap: 16px; max-width: 560px; } .site-card .row { display: flex; justify-content: space-between; gap: 14px; align-items: baseline; } .site-card .url { overflow-wrap: anywhere; margin: 2px 0 0; } .site-card .actions { margin-top: auto; } .site-card .state { white-space: nowrap; }
   .site-card .spark { width: 100%; height: 64px; border-bottom: 1px solid var(--line); } .no-chart { height: 64px; display: grid; place-items: center; background: var(--well); border-radius: 8px; margin: 0; } .site-card .row.soft { font-size: .95rem; margin-top: -6px; } .push { margin-left: auto; }
@@ -182,33 +185,29 @@ const logoDrop = (src, label) => html`<div class="drop" id="drop"><div class="ti
         <b id="logo-name" role="status">${label}</b>
         <input id="logo" name="logo" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" aria-label="Choose a logo"></div>`;
 
-const ARROW = { up: html`<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13V3M3.5 7.500 8 3l4.500 4.500"/></svg>`, down: html`<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3.5 8.500 8 13l4.500-4.500"/></svg>` };
+// Drag with a mouse or finger, or focus it and use the arrow keys.
+const grip = (label) => html`<button type="button" class="icon grip" data-tip="Drag to move" aria-label="Move ${label}. Drag, or use the arrow keys."><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3v0M6 8v0M6 13v0M10 3v0M10 8v0M10 13v0"/></svg></button>`;
 
-const folderHead = (folder, at, count) => html`<div class="folder-head"><h2>${folder}</h2>
+const folderHead = (folder) => html`<div class="folder-head">${grip(`the folder ${folder}`)}<h2>${folder}</h2>
     <details class="rename"><summary>Rename</summary><form class="actions" method="post" action="/manage/folders/rename"><input type="hidden" name="folder" value="${folder}">
-      <input name="name" value="${folder}" maxlength="${MAX_FOLDER_NAME}" aria-label="Folder name"><button class="primary">Save</button><button name="action" value="ungroup">Take sites out</button></form></details>
-    ${count > 1 && html`<form class="actions push" method="post" action="/manage/folders/move"><input type="hidden" name="folder" value="${folder}">
-      <button class="icon" name="by" value="-1" data-tip="Move folder earlier" aria-label="Move the folder ${folder} earlier"${at === 0 && html` disabled`}>${ARROW.up}</button>
-      <button class="icon" name="by" value="1" data-tip="Move folder later" aria-label="Move the folder ${folder} later"${at === count - 1 && html` disabled`}>${ARROW.down}</button></form>`}</div>`;
+      <input name="name" value="${folder}" maxlength="${MAX_FOLDER_NAME}" aria-label="Folder name"><button class="primary">Save</button><button name="action" value="ungroup">Take sites out</button></form></details></div>`;
 
 export function sitesPage(ctx, states, charts) {
   const { sites } = ctx.settings;
   const groups = groupSites(sites);
-  const named = groups.map((g) => g.folder).filter(Boolean);
+  // Somewhere to drop a site that should leave its folder.
+  if (groups[0]?.folder) groups.unshift({ folder: "", sites: [] });
   return shell({ ...ctx, tab: "sites", title: "Sites" }, html`
   <div class="head"><h1>Sites</h1>${sites.length < MAX_SITES ? html`<a class="button primary" href="/manage/sites/new">Add a site</a>` : html`<span class="soft">You've reached the limit of ${MAX_SITES} sites.</span>`}</div>
-  <div id="live-sites" data-live>${sites.length === 0 ? html`<div class="card"><p>No sites yet.</p><p class="soft">Add the first one and Uplight checks it every minute.</p></div>` : html`${groups.map(({ folder, sites: inside }) => html`${folder && folderHead(folder, named.indexOf(folder), named.length)}<div class="modules">${inside.map((site, i) => {
+  <div id="live-sites" data-live>${sites.length === 0 ? html`<div class="card"><p>No sites yet.</p><p class="soft">Add the first one and Uplight checks it every minute.</p></div>` : html`${groups.map(({ folder, sites: inside }) => html`<div class="group" data-folder="${folder}">${folder && folderHead(folder)}<div class="modules">${inside.map((site) => {
     const status = states[site.id]?.status ?? "pending";
     const chart = charts[site.id];
-    return html`<section class="card site-card">
+    return html`<section class="card site-card" data-id="${site.id}">
       <div><div class="row"><span class="name">${siteLogo(site)}${site.name}</span><span class="state ${status}">${STATUS[status]}</span></div><p class="soft url">${site.url}</p></div>
       ${chart ? html`<svg class="spark" viewBox="0 0 600 100" preserveAspectRatio="none" role="img" aria-label="Response time, last hour. Average ${chart.average}.">${chart.gaps.map((g) => html`<rect x="${g.at}" y="0" width="${g.wide}" height="100"/>`)}<path d="${chart.line}"/></svg>
       <div class="row soft"><span>Last hour</span><span>Average ${chart.average}</span></div>` : html`<p class="no-chart soft">${status === "down" ? "No answer in the last hour" : "The chart starts after two checks"}</p>`}
-      <form class="actions" method="post" action="/manage/sites/${site.id}/move">
-        <a class="button" href="/manage/sites/${site.id}" aria-label="Edit ${site.name}">Edit</a>
-        <button class="icon push" name="by" value="-1" data-tip="Move earlier" aria-label="Move ${site.name} earlier"${i === 0 && html` disabled`}>${ARROW.up}</button>
-        <button class="icon" name="by" value="1" data-tip="Move later" aria-label="Move ${site.name} later"${i === inside.length - 1 && html` disabled`}>${ARROW.down}</button></form></section>`;
-  })}</div>`)}`}</div>`);
+      <div class="actions"><a class="button" href="/manage/sites/${site.id}" aria-label="Edit ${site.name}">Edit</a>${sites.length > 1 && grip(site.name)}</div></section>`;
+  })}</div></div>`)}`}</div>`);
 }
 
 export function sitePage(ctx, site, { id, result, lostFile } = {}) {
