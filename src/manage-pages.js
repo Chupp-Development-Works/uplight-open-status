@@ -1,5 +1,6 @@
 import { MIN_PASSWORD_LENGTH } from "./auth.js";
-import { KEEP_DAYS, LEAD_DAYS, MAX_SITES, METHODS } from "./config.js";
+import { groupSites, KEEP_DAYS, LEAD_DAYS, MAX_FOLDER_NAME, MAX_SITES, METHODS } from "./config.js";
+import { HOME } from "./update.js";
 import { DAY_MS } from "./store.js";
 import { html, raw } from "./html.js";
 import { FONT_CSS } from "./partials.js";
@@ -43,6 +44,8 @@ const CSS = html`<style>${raw(FONT_CSS)}
   .center { position: relative; min-width: 0; min-height: 0; } main { height: 100%; overflow: auto; padding: 32px clamp(20px, 3vw, 48px) 0; } .has-view main { padding-right: clamp(62px, 5vw, 80px); } main > * { max-width: 1320px; margin-inline: auto; } main::after { content: ""; display: block; height: 48px; }
   .handle { position: absolute; right: 0; top: 50%; translate: 0 -50%; writing-mode: vertical-rl; border-radius: 10px 0 0 10px; border-right: 0; padding: 18px 9px; z-index: 2; }
   .modules { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(330px, 100%), 1fr)); gap: 18px; } .modules > .wide { grid-column: 1 / -1; } .modules .card > h2:first-child { margin-top: 0; } .modules .field:last-child, .modules .card > p:last-child { margin-bottom: 0; }
+  .side-end .update[hidden] { display: none; } .side-end .update { display: block; padding: 10px 14px; border-radius: 9px; background: #ffd63d; color: #1d1700; font-weight: 600; text-decoration: none; } .side-end .update:hover { background: #ffe06b; } ol { padding-left: 1.3em; margin: 6px 0 0; } ol li { margin-top: 5px; }
+  .folder-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin: 38px 0 14px; } .folder-head h2 { margin: 0; } .folder-head form { margin: 0; } .folder-head .rename { margin: 0; } .rename summary { cursor: pointer; color: var(--soft); text-decoration: underline; text-underline-offset: .2em; list-style: none; } .rename summary::-webkit-details-marker { display: none; } .rename[open] summary { display: none; } .rename input { width: 220px; }
   .site-card { display: flex; flex-direction: column; gap: 16px; max-width: 560px; } .site-card .row { display: flex; justify-content: space-between; gap: 14px; align-items: baseline; } .site-card .url { overflow-wrap: anywhere; margin: 2px 0 0; } .site-card .actions { margin-top: auto; } .site-card .state { white-space: nowrap; }
   .site-card .spark { width: 100%; height: 64px; border-bottom: 1px solid var(--line); } .no-chart { height: 64px; display: grid; place-items: center; background: var(--well); border-radius: 8px; margin: 0; } .site-card .row.soft { font-size: .95rem; margin-top: -6px; } .push { margin-left: auto; }
   .drop { border: 2px dashed var(--field); border-radius: 12px; padding: 18px; display: block; margin: 0; font-weight: normal; position: relative; } .drop:hover, .drop.over { border-color: var(--pick); background: var(--well); } .drop:focus-within { outline: 3px solid var(--pick); outline-offset: 2px; }
@@ -136,7 +139,7 @@ function shell({ settings, account, activity, now, tab, title, message, toast = 
   return page(title, html`<div class="app has-view" data-tab="${tab}">
   <div class="side"><div class="who"><img src="${icon}" alt=""><span>${settings.title}</span></div>
     <nav aria-label="Manage">${TABS.map(([id, href, label]) => html`<a href="${href}"${id === tab ? html` aria-current="page"` : ""}>${label}${id === "requests" && html`<span id="live-count" data-live>${waiting > 0 && html`<span class="count" aria-label="${waiting} unread">${waiting}</span>`}</span>`}</a>`)}</nav>
-    <div class="side-end"><a href="/" target="_blank">Open status page</a>
+    <div class="side-end"><a class="update" id="update" href="/manage/update" hidden>Update available</a><a href="/" target="_blank">Open status page</a>
       <details class="me bell"><summary><span class="face">${BELL}</span><span class="who-am-i">Activity</span></summary>
         <div class="menu" id="live-activity" data-live>${activity.length === 0 ? html`<p class="soft" style="margin:8px 0">Nothing yet. Changes you make here are listed for you to look back on.</p>` : html`<ol>${activity.map((a) => html`<li>${a.what}<br><span class="soft">${now - a.at < 60_000 ? "Just now" : formatTime(a.at, settings.timezone)}${a.who && `, ${a.who}`}</span></li>`)}</ol>`}</div></details>
       <details class="me"><summary><span class="face">${account ? CLOUDFLARE : UPLIGHT}</span><span class="who-am-i">${account ?? "Account"}</span></summary>
@@ -181,11 +184,20 @@ const logoDrop = (src, label) => html`<div class="drop" id="drop"><div class="ti
 
 const ARROW = { up: html`<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13V3M3.5 7.500 8 3l4.500 4.500"/></svg>`, down: html`<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3.5 8.500 8 13l4.500-4.500"/></svg>` };
 
+const folderHead = (folder, at, count) => html`<div class="folder-head"><h2>${folder}</h2>
+    <details class="rename"><summary>Rename</summary><form class="actions" method="post" action="/manage/folders/rename"><input type="hidden" name="folder" value="${folder}">
+      <input name="name" value="${folder}" maxlength="${MAX_FOLDER_NAME}" aria-label="Folder name"><button class="primary">Save</button><button name="action" value="ungroup">Take sites out</button></form></details>
+    ${count > 1 && html`<form class="actions push" method="post" action="/manage/folders/move"><input type="hidden" name="folder" value="${folder}">
+      <button class="icon" name="by" value="-1" data-tip="Move folder earlier" aria-label="Move the folder ${folder} earlier"${at === 0 && html` disabled`}>${ARROW.up}</button>
+      <button class="icon" name="by" value="1" data-tip="Move folder later" aria-label="Move the folder ${folder} later"${at === count - 1 && html` disabled`}>${ARROW.down}</button></form>`}</div>`;
+
 export function sitesPage(ctx, states, charts) {
   const { sites } = ctx.settings;
+  const groups = groupSites(sites);
+  const named = groups.map((g) => g.folder).filter(Boolean);
   return shell({ ...ctx, tab: "sites", title: "Sites" }, html`
   <div class="head"><h1>Sites</h1>${sites.length < MAX_SITES ? html`<a class="button primary" href="/manage/sites/new">Add a site</a>` : html`<span class="soft">You've reached the limit of ${MAX_SITES} sites.</span>`}</div>
-  <div id="live-sites" data-live>${sites.length === 0 ? html`<div class="card"><p>No sites yet.</p><p class="soft">Add the first one and Uplight checks it every minute.</p></div>` : html`<div class="modules">${sites.map((site, i) => {
+  <div id="live-sites" data-live>${sites.length === 0 ? html`<div class="card"><p>No sites yet.</p><p class="soft">Add the first one and Uplight checks it every minute.</p></div>` : html`${groups.map(({ folder, sites: inside }) => html`${folder && folderHead(folder, named.indexOf(folder), named.length)}<div class="modules">${inside.map((site, i) => {
     const status = states[site.id]?.status ?? "pending";
     const chart = charts[site.id];
     return html`<section class="card site-card">
@@ -195,8 +207,8 @@ export function sitesPage(ctx, states, charts) {
       <form class="actions" method="post" action="/manage/sites/${site.id}/move">
         <a class="button" href="/manage/sites/${site.id}" aria-label="Edit ${site.name}">Edit</a>
         <button class="icon push" name="by" value="-1" data-tip="Move earlier" aria-label="Move ${site.name} earlier"${i === 0 && html` disabled`}>${ARROW.up}</button>
-        <button class="icon" name="by" value="1" data-tip="Move later" aria-label="Move ${site.name} later"${i === sites.length - 1 && html` disabled`}>${ARROW.down}</button></form></section>`;
-  })}</div>`}</div>`);
+        <button class="icon" name="by" value="1" data-tip="Move later" aria-label="Move ${site.name} later"${i === inside.length - 1 && html` disabled`}>${ARROW.down}</button></form></section>`;
+  })}</div>`)}`}</div>`);
 }
 
 export function sitePage(ctx, site, { id, result, lostFile } = {}) {
@@ -210,6 +222,9 @@ export function sitePage(ctx, site, { id, result, lostFile } = {}) {
     <div class="field"><label for="name">Name</label><input id="name" name="name" value="${site.name}" maxlength="60" required></div>
     <div class="field"><label for="about">Description (optional)</label><input id="about" name="about" value="${site.about}" maxlength="120" placeholder="Orders and customer accounts">
       <p class="hint">A short line under the name on the status page.</p></div>
+    <div class="field"><label for="folder">Folder (optional)</label><input id="folder" name="folder" value="${site.folder}" maxlength="${MAX_FOLDER_NAME}" list="folders" autocomplete="off" placeholder="Shop">
+      <datalist id="folders">${groupSites(ctx.settings.sites).filter((g) => g.folder).map((g) => html`<option value="${g.folder}"></option>`)}</datalist>
+      <p class="hint">Groups this site with others. Choose a folder you have, or type a new name.</p></div>
     <fieldset><legend>Logo (optional)</legend>${logoDrop(id && site.logo ? `/manage/logo/${id}?v=${site.logo}` : "", site.logo ? "Drop a new logo here, or click to choose" : "Drop this site's logo here, or click to choose")}
       <p class="hint">Shown next to the name. PNG, JPEG, WebP or SVG, up to 200 KB. Check that it can be seen on both white and black.</p>
       ${site.logo && checkbox("removeLogo", false, "Remove this logo")}</fieldset>
@@ -236,7 +251,8 @@ export function lookPage(ctx, values, themes) {
   <div class="head"><h1>Look</h1><span class="soft">Visitors see your changes after you save.</span></div>
   <form id="look" method="post" action="/manage/look" enctype="multipart/form-data"><div class="modules">
     <section class="card wide"><h2>Theme</h2>
-      <fieldset class="themes" aria-label="Theme" style="margin:0">${themes.map((t) => html`<label class="theme"><input type="radio" name="theme" value="${t.id}"${t === current && html` checked`}>${raw(thumbnail(t.id, t.colors))}<b>${t.id[0].toUpperCase() + t.id.slice(1)}</b><span class="soft">${t.about}</span></label>`)}</fieldset></section>
+      <fieldset class="themes" aria-label="Theme" style="margin:0">${themes.map((t) => html`<label class="theme"><input type="radio" name="theme" value="${t.id}"${t === current && html` checked`}>${raw(thumbnail(t.id, t.colors))}<b>${t.id[0].toUpperCase() + t.id.slice(1)}</b><span class="soft">${t.about}</span></label>`)}</fieldset>
+      <div style="margin-top:20px">${checkbox("visitorThemes", values.visitorThemes, "Let visitors pick another theme for themselves")}</div></section>
     <section class="card"><h2>Logo</h2>
       ${logoDrop(iconFor(values), `Drop ${values.logo ? "a new" : "your"} logo here, or click to choose`)}
       <p class="hint">PNG, JPEG, WebP or SVG, up to 200 KB. It's also the icon in the browser tab.</p>
@@ -262,7 +278,7 @@ export function lookPage(ctx, values, themes) {
         const value = current.values[name];
         return html`<tr data-name="${name}" data-values="${JSON.stringify(Object.fromEntries(themes.map((t) => [t.id, t.values[name]])))}"><td><code>${name}</code><br><span class="soft">${about}</span></td><td><span class="swatch"${isColor(value) && html` style="background:${value}"`}></span><code class="value">${value}</code></td><td><button type="button" class="small insert" aria-label="Insert ${name}">Insert</button></td></tr>`;
       })}</tbody></table></div>
-      <p class="hint" style="margin-top:12px">Classes: <code>.brand</code> <code>.logo</code> <code>.headline</code> <code>.site</code> <code>.name</code> <code>.site-logo</code> <code>.about</code> <code>.state</code> <code>.chart</code> <code>.days</code> <code>.pop</code> <code>.notice</code> <code>.incident</code> <code>.button</code> <code>.foot</code>. The <code>body</code> has one for the overall status: <code>up</code>, <code>partial</code>, <code>down</code>, <code>maintenance</code>, <code>delayed</code> or <code>pending</code>.</p></div></div></details>
+      <p class="hint" style="margin-top:12px">Classes: <code>.brand</code> <code>.logo</code> <code>.headline</code> <code>.site</code> <code>.folder</code> <code>.name</code> <code>.site-logo</code> <code>.about</code> <code>.state</code> <code>.chart</code> <code>.days</code> <code>.pop</code> <code>.notice</code> <code>.incident</code> <code>.button</code> <code>.foot</code>. The <code>body</code> has one for the overall status: <code>up</code>, <code>partial</code>, <code>down</code>, <code>maintenance</code>, <code>delayed</code> or <code>pending</code>.</p></div></div></details>
     </div><div class="save actions" id="save"><button class="primary">Save changes</button></div>
   </form>`);
 }
@@ -452,6 +468,19 @@ export function requestSettingsPage(ctx, values) {
       <p class="hint">Works with Discord, Slack, Zapier, Make, n8n or another Cloudflare Worker. Each request is sent as JSON.</p></div>
     <div class="save actions"><button class="primary" name="action" value="save">Save</button><button name="action" value="test">Save and send a test</button></div>
   </form></div>`);
+}
+
+export function updatePage(ctx, version, latest, isOld) {
+  return shell({ ...ctx, title: "Updates" }, html`<div class="narrow-list">
+  <div class="head"><h1>${isOld ? "Update available" : latest ? "You're up to date" : "Updates"}</h1></div>
+  <div class="card"><p>You have version <strong>${version}</strong>.${latest ? html` The newest is <strong>${latest}</strong>.` : " Uplight couldn't reach GitHub to check for a newer one. Try again in a few minutes."}</p>
+    <p style="margin-top:8px"><a href="${HOME}/commits/main" target="_blank" rel="noopener">See what changed</a></p></div>
+  ${isOld && html`<h2>How to update</h2>
+  <div class="card"><p>Your sites, history and settings are kept. To be safe, <a href="/manage/data">download a copy</a> first.</p>
+    <p class="name" style="margin-top:20px">If your copy is a fork</p>
+    <ol><li>Open your copy on GitHub.</li><li>Select <strong>Sync fork</strong>, then <strong>Update branch</strong>.</li><li>Cloudflare deploys it in a minute or two. This notice then goes away.</li></ol>
+    <p class="name" style="margin-top:20px">If you used the Deploy to Cloudflare button</p>
+    <p>Your copy isn't a fork, so it has no Sync fork button. It takes a few commands instead. <a href="${HOME}#update-uplight" target="_blank" rel="noopener">See the steps</a></p></div>`}</div>`);
 }
 
 export const notFoundPage = (ctx) => shell({ ...ctx, title: "Not found" }, html`<h1>Not found</h1><p style="margin-top:12px">That page doesn't exist, or the item was removed. <a href="/manage">Go to sites</a></p>`);

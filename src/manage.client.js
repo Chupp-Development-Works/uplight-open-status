@@ -333,6 +333,14 @@ async function poll() {
 poll();
 setInterval(poll, LIVE_MS);
 
+// A newer version on GitHub.
+fetch("/manage/update.json").then((response) => response.json()).then(({ latest }) => {
+  if (!latest) return;
+  const link = document.getElementById("update");
+  link.textContent = `Update to ${latest}`;
+  link.hidden = false;
+}).catch(() => {}); // Not worth a message. The next page tries again.
+
 // Requests: results follow what you type or choose, with no button to press.
 const filters = document.getElementById("filters");
 if (filters) {

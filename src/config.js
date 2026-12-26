@@ -14,12 +14,26 @@ export const DEFAULTS = {
   home: "", // Where your name and logo link to.
   footer: "",
   manageLink: true,
+  visitorThemes: true, // Visitors can pick another theme for themselves.
   css: "",
   logo: null, // Set by uploading one at /manage.
   requests: { open: true, emailTo: "", emailFrom: "", webhook: "", keepDays: { inbox: 0, archive: 0, done: 30 } },
   // `address` is where your status page is, so alerts can link to it.
   alerts: { emailTo: "", emailFrom: "", webhook: "", recovery: true, address: "" },
 };
+
+export const MAX_FOLDER_NAME = 40;
+
+// Sites by folder, in order. Ones without a folder come first, under "".
+export function groupSites(sites) {
+  const folders = new Map([["", []]]);
+  for (const site of sites) {
+    const name = site.folder ?? "";
+    if (!folders.has(name)) folders.set(name, []);
+    folders.get(name).push(site);
+  }
+  return [...folders].map(([folder, inside]) => ({ folder, sites: inside })).filter(({ sites: inside }) => inside.length > 0);
+}
 
 export const isEmail = (value) => value.length <= 200 && /^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]+$/.test(value);
 
@@ -37,6 +51,7 @@ export function siteProblem(site) {
   if (!site.name) return "Enter a name.";
   if (site.name.length > 60) return "Keep the name under 60 characters.";
   if (site.about !== undefined && site.about.length > 120) return "Keep the description under 120 characters.";
+  if (site.folder !== undefined && site.folder.length > MAX_FOLDER_NAME) return `Keep the folder name under ${MAX_FOLDER_NAME} characters.`;
   if (!isHttpUrl(site.url)) return "Enter a full address to check, starting with https:// or http://.";
   if (site.link !== undefined && !isHttpUrl(site.link)) return "The public link must start with https:// or http://.";
   if (site.method !== undefined && !METHODS.includes(site.method)) return `The method must be one of ${METHODS.join(", ")}.`;

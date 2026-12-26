@@ -1,3 +1,4 @@
+import { groupSites } from "./config.js";
 import { DAY_MS, HISTORY_DAYS } from "./store.js";
 import { dayOf, dayToText, duration, formatRange, formatTime } from "./time.js";
 
@@ -92,6 +93,19 @@ export const buildBrand = (settings) => ({
   requestsOpen: settings.requests.open,
 });
 
+// Folders for the page, each with one status for everything inside.
+const buildFolders = (sites) =>
+  groupSites(sites).map((group) => {
+    const count = (status) => group.sites.filter((s) => s.status === status).length;
+    const down = count("down");
+    const [folderStatus, folderText] =
+      down ? ["down", down === group.sites.length ? "Down" : `${down} of ${group.sites.length} down`]
+      : count("maintenance") ? ["maintenance", "Maintenance"]
+      : count("up") ? ["up", "Up"]
+      : ["pending", "Checking"];
+    return { ...group, folderStatus, folderText };
+  });
+
 const siteLogo = (site) => (site?.logo ? `/brand/logo/${site.id}?v=${site.logo}` : "");
 
 const MARKED = "data removed";
@@ -173,6 +187,7 @@ export function buildSites(settings, data, now) {
     return {
       id: site.id,
       name: site.name,
+      folder: site.folder ?? "",
       link: site.link,
       siteLogo: siteLogo(site),
       about: site.about ?? "",
@@ -225,18 +240,19 @@ export function buildDay(settings, data, day, now, siteId) {
     .filter((i) => !siteId || i.site_id === siteId)
     .filter((i) => dayOf(i.started_at, settings.timezone) <= day && dayOf(i.ended_at ?? now, settings.timezone) >= day)
     .map((i) => describeIncident(i, names, data.updates, settings, now));
+  const sites = settings.sites.map((site) => {
+    const { status, ok, label } = describeDay(record?.[site.id], "");
+    const summary = label.slice(2);
+    return { name: site.name, folder: site.folder ?? "", siteLogo: siteLogo(site), href: `/day/${text}/${site.id}`, status, ok, cut: ok > 0 && ok < 100, summary: summary[0].toUpperCase() + summary.slice(1) };
+  });
   return {
     ...buildBrand(settings),
     day: longDate.format(day * DAY_MS),
     isToday: day === today,
     dayHref: `/day/${text}`,
     service: siteId ? describeServiceDay(settings, data, now, siteId, day) : false,
-    sites: settings.sites.map((site) => {
-      const counts = record?.[site.id];
-      const { status, ok, label } = describeDay(counts, "");
-      const summary = label.slice(2);
-      return { name: site.name, siteLogo: siteLogo(site), href: `/day/${text}/${site.id}`, status, ok, cut: ok > 0 && ok < 100, summary: summary[0].toUpperCase() + summary.slice(1) };
-    }),
+    sites,
+    folders: groupSites(sites),
     incidents,
     earlier: day - 1 > today - HISTORY_DAYS ? pageFor(day - 1) : "",
     later: day < today ? pageFor(day + 1) : "",
@@ -246,7 +262,7 @@ export function buildDay(settings, data, day, now, siteId) {
 // What other websites can read: /status.json, and the banner script that uses it.
 export function buildFeed(settings, data, now, url) {
   const names = new Map(settings.sites.map((s) => [s.id, s.name]));
-  const sites = settings.sites.map((s) => ({ id: s.id, name: s.name, status: data.sites[s.id]?.status ?? "pending" }));
+  const sites = settings.sites.map((s) => ({ id: s.id, name: s.name, folder: s.folder ?? "", status: data.sites[s.id]?.status ?? "pending" }));
   return {
     title: settings.title,
     url,
@@ -298,6 +314,7 @@ export function buildView(settings, data, now) {
     updated: data.checkedAt ? time(data.checkedAt) : "",
     historyDays: HISTORY_DAYS,
     sites,
+    folders: buildFolders(sites),
     incidents,
     maintenance,
   };

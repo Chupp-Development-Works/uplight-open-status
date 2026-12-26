@@ -145,6 +145,12 @@ The bell shows the last 50 changes made in the manager, with who made them if yo
 
 Changes reach visitors within a minute. You don't need to deploy again.
 
+### Folders
+
+To group sites, give them the same **Folder** name when you edit them. Each folder shows one status for everything inside it, such as "1 of 3 down". Visitors can close a folder, and it stays closed for them.
+
+On the **Sites** tab you can move or rename a folder, or take its sites out. Sites without a folder come first.
+
 ### Removing data
 
 On the **Data** tab you can remove days of history for one site or all of them, along with their incidents. Those days stay on the status page as empty outlines marked "data removed" and stop counting toward uptime. A status page is only useful if people can trust it, so there's no setting to hide that mark.
@@ -185,6 +191,8 @@ On the **Look** tab you can set your name, logo, brand color, website link and f
 Your logo is also the icon in the browser tab and in the manager. Without one, the Uplight icon is used, and its beam turns green, amber or red to match your status.
 
 Each site can have its own logo and a short description too. Add them where you edit the site, on the **Sites** tab. They show next to its name in every theme, and the logo also appears with its incidents.
+
+Visitors can pick another theme, or light or dark, under **Settings** in the footer. It only changes what they see, and their browser remembers it in a cookie. Your brand color and custom CSS apply to whichever theme they pick. To turn this off, untick **Let visitors pick another theme for themselves** on the **Look** tab.
 
 Custom CSS runs after the theme. These variables work in every theme, and the Look tab lists the current theme's value for each:
 
@@ -328,6 +336,7 @@ sites: [
 | `url` | Yes | Address to check. It isn't shown on the page. |
 | `link` | No | Public link for the name. |
 | `about` | No | A short line under the name. |
+| `folder` | No | Groups this site with others that have the same folder name. |
 | `method` | No | `GET`, `HEAD` or `POST`. The default is `GET`. |
 | `expect` | No | Status codes that count as up. The default is anything from 200 to 399. |
 
@@ -345,6 +354,8 @@ Copy a file in `themes/`, change it, add it to `themes/index.js`, and deploy. It
 {{^incidents}} ... {{/incidents}}   show if empty
 {{>footer}}                    a shared piece
 ```
+
+To show folders, put `{{#folders}}{{>folderStart}}` before `{{#sites}}`, and `{{>folderEnd}}{{/folders}}` after `{{/sites}}`. A theme without them shows one plain list.
 
 Shared pieces: `brand`, `maintenance`, `incidents` and `footer` for the page, and `siteName` (with the site's logo and description), `state`, `chart` and `days` inside `sites`. `checked` shows when the last check ran, in the visitor's time zone. Use `footer` to keep the request button and links.
 
@@ -370,10 +381,12 @@ If you use Cloudflare login, protect `/manage` on the new address too.
 
 ## Update Uplight
 
+Copies don't update themselves. When there's a newer version, the manager shows an **Update** notice in its menu, with the steps. To check, it reads the version number from this repository on GitHub. It sends nothing about you or your sites.
+
 Your settings and history are in the database, so an update doesn't touch them. New tables and columns are added for you.
 
-- **From a fork:** select **Sync fork** on GitHub. Cloudflare then deploys it.
-- **From the one-click button or a terminal:** in a copy of your repository, run the commands below. The first is only needed once.
+- **From a fork:** open your copy on GitHub, select **Sync fork**, then **Update branch**. Cloudflare then deploys it.
+- **From the one-click button or a terminal:** your copy isn't a fork, so it has no **Sync fork** button. In a copy of your repository, run the commands below. The first is only needed once.
 
 ```sh
 git remote add uplight https://github.com/Chupp-Development-Works/uplight-open-status
@@ -383,6 +396,8 @@ git push
 ```
 
 If you installed from a terminal without Cloudflare's builds, finish with `npm run deploy`. If Git reports a conflict in `wrangler.jsonc`, keep your own Worker name and database id.
+
+To hear about changes by email, select **Watch** at the top of this page on GitHub.
 
 To keep a copy of your data first, use **Download everything** on the **Data** tab.
 

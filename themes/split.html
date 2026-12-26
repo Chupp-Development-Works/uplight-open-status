@@ -54,6 +54,7 @@
   main { padding: clamp(28px, 3.6vw, 56px); max-width: var(--width); width: 100%; }
   .site { padding-bottom: 32px; margin-bottom: 32px; border-bottom: 1px solid var(--line); }
   .site .name { font-size: 1.35rem; } .site .chart, .site .history { margin-top: 24px; } .one .chart svg { height: 160px; } .many .chart { display: none; }
+  .folder > summary { padding-block: 0 26px; }
   h2 { margin-bottom: 14px; }
   .foot-in { padding-inline: clamp(28px, 3.6vw, 56px); margin-inline: 0; }
   @media (prefers-color-scheme: dark) { aside { background: color-mix(in srgb, var(--status) 34%, var(--bg)); color: var(--ink); } }
@@ -70,6 +71,7 @@
   <div class="side">
     <main>
       {{>maintenance}}
+      {{#folders}}{{>folderStart}}
       {{#sites}}
       <section class="site">
         <div class="row"><span class="name">{{>siteName}}</span>{{>state}}</div>
@@ -78,6 +80,7 @@
         {{>days}}
       </section>
       {{/sites}}
+      {{>folderEnd}}{{/folders}}
       <h2>Incidents</h2>
       {{>incidents}}
     </main>

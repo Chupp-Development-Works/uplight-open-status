@@ -4,6 +4,7 @@ import { forward } from "./notify.js";
 import { renderRequestPage } from "./render.js";
 import { CODE, DAY_MS, newCode } from "./store.js";
 import { buildBrand } from "./view.js";
+import { readChoice } from "./visitor.js";
 
 const MAX_BODY_BYTES = 32 * 1024;
 const MIN_FILL_MS = 2000;
@@ -25,7 +26,7 @@ export async function handleRequest(request, env, ctx, { settings, themes }) {
     new Response(renderRequestPage(themes, settings, {
       ...buildBrand(settings), opened: now, ...values,
       choices: settings.sites.map((s) => ({ id: s.id, name: s.name, selected: s.id === (values.site ?? url.searchParams.get("site")) })),
-    }), { status, headers: HEADERS });
+    }, readChoice(request, settings, themes)), { status, headers: HEADERS });
 
   if (request.method === "GET" || request.method === "HEAD") {
     const code = url.searchParams.get("sent") ?? "";

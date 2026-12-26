@@ -69,6 +69,7 @@
     </section>
     <section class="services">
       <h2>Services</h2>
+      {{#folders}}{{>folderStart}}
       {{#sites}}
       <div class="site">
         <div class="row"><span class="name">{{>siteName}}</span>{{>state}}</div>
@@ -77,6 +78,7 @@
         {{>days}}
       </div>
       {{/sites}}
+      {{>folderEnd}}{{/folders}}
     </section>
   </div>
 </main>

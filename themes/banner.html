@@ -66,6 +66,7 @@
 </div></div>
 <main class="wrap">
   {{>maintenance}}
+  {{#folders}}{{>folderStart}}
   {{#sites}}
   <section class="site">
     <div><p class="name">{{>siteName}}</p>{{>state}}<p class="soft">{{summary}}</p></div>
@@ -73,6 +74,7 @@
     {{>chart}}
   </section>
   {{/sites}}
+  {{>folderEnd}}{{/folders}}
   <h2>Incidents</h2>
   {{>incidents}}
 </main>

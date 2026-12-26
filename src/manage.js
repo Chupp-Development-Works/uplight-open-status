@@ -3,7 +3,8 @@ import { TEST_ALERT } from "./alerts.js";
 import { probe } from "./check.js";
 import cloudflareCloud from "./third-party/cloudflare-cloud.png";
 import appJs from "./manage.client.js";
-import { LEAD_DAYS, lookProblem, MAX_SITES, newSiteId, requestsProblem, siteProblem } from "./config.js";
+import { groupSites, LEAD_DAYS, lookProblem, MAX_FOLDER_NAME, MAX_SITES, newSiteId, requestsProblem, siteProblem } from "./config.js";
+import { isNewer, latestVersion, version } from "./update.js";
 import * as pages from "./manage-pages.js";
 import { channelsIn, deliver, forward } from "./notify.js";
 import { AREAS, ensureSchema, exportAll, findRequests, loadForPage, loadSettings, loadVersion, logActivity, newCode, removeAsset, removeData, saveAsset, saveSettings } from "./store.js";
@@ -32,6 +33,7 @@ const text = (form, name) => String(form.get(name) ?? "").replace(/\r\n/g, "\n")
 function readSite(form) {
   const site = { name: text(form, "name"), url: text(form, "url") };
   if (text(form, "about")) site.about = text(form, "about");
+  if (text(form, "folder")) site.folder = text(form, "folder").replace(/\s+/g, " ");
   if (text(form, "link")) site.link = text(form, "link");
   if (text(form, "method") !== "GET") site.method = text(form, "method");
   if (text(form, "expect")) site.expect = text(form, "expect").split(/[\s,]+/).filter(Boolean).map(Number);
@@ -92,6 +94,10 @@ export async function handleManage(request, env, { access, defaults, themes, ren
   if (section === "app.js") return new Response(appJs, { headers: { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } });
   if (section === "cloudflare.png") return new Response(cloudflareCloud, { headers: { "Content-Type": "image/png", "Cache-Control": "private, max-age=86400" } });
   if (section === "live.json") return Response.json(await loadVersion(db, now), { headers: { "Cache-Control": "no-store" } });
+  if (section === "update.json") {
+    const latest = await latestVersion();
+    return Response.json({ latest: isNewer(latest, version) ? latest : null }, { headers: { "Cache-Control": "private, max-age=3600" } });
+  }
   if (section === "logo") return serveLogo(id);
   if (section === "preview") {
     const changes = isPost ? readLook(form) : {};
@@ -117,10 +123,14 @@ export async function handleManage(request, env, { access, defaults, themes, ren
   let response;
   if (section === "" && !isPost) response = await showSites(route);
   else if (section === "sites" && id) response = await sites(route, save);
+  else if (section === "folders" && isPost && !action) response = await folders(route, save);
   else if (section === "look" && !id) response = await look(route, save);
   else if (section === "incidents") response = await incidents(route);
   else if (section === "maintenance") response = await maintenance(route);
-  else if (section === "alerts" && !id) response = await alerts({ ...route, env, url }, save);
+  else if (section === "update" && !id && !isPost) {
+    const latest = await latestVersion();
+    response = send(pages.updatePage(ctx, version, latest, isNewer(latest, version)));
+  } else if (section === "alerts" && !id) response = await alerts({ ...route, env, url }, save);
   else if (section === "data") response = await data({ ...route, defaults, url });
   else if (section === "requests") response = await requests({ ...route, env, url }, save);
   if (isPost) onChange();
@@ -143,6 +153,44 @@ async function showSites({ db, ctx }) {
   return send(pages.sitesPage(ctx, states, charts));
 }
 
+const flatten = (groups) => groups.flatMap((g) => g.sites);
+
+// Moves an item one place in its list. False if it's already at that end.
+function swap(list, item, by) {
+  const from = list.indexOf(item);
+  const to = from + (by === "-1" ? -1 : 1);
+  if (to < 0 || to >= list.length) return false;
+  [list[from], list[to]] = [list[to], list[from]];
+  return true;
+}
+
+// A folder is only a name that its sites share, so there's nothing else to save.
+async function folders({ log, settings, form, id }, save) {
+  const name = text(form, "folder");
+  const groups = groupSites(settings.sites);
+  const group = groups.find((g) => g.folder === name);
+  if (!name || !group) return null;
+  if (id === "move") {
+    const named = groups.filter((g) => g.folder);
+    if (swap(named, group, text(form, "by"))) {
+      await save({ sites: flatten([...groups.filter((g) => !g.folder), ...named]) });
+      await log(`Moved the folder ${name}`);
+    }
+    return redirect("/manage");
+  }
+  if (id !== "rename") return null;
+  // No name takes the sites out of the folder.
+  const to = form.get("action") === "ungroup" ? "" : text(form, "name").replace(/\s+/g, " ").slice(0, MAX_FOLDER_NAME);
+  const renamed = settings.sites.map((s) => {
+    if (s.folder !== name) return s;
+    const { folder, ...rest } = s;
+    return to ? { ...rest, folder: to } : rest;
+  });
+  await save({ sites: flatten(groupSites(renamed)) });
+  await log(to ? `Renamed the folder ${name} to ${to}` : `Removed the folder ${name}`);
+  return redirect("/manage", "saved");
+}
+
 async function sites({ log, db, now, settings, ctx, isPost, form, id, action }, save) {
   const list = settings.sites;
   const isNew = id === "new" && !list.some((s) => s.id === "new");
@@ -158,11 +206,10 @@ async function sites({ log, db, now, settings, ctx, isPost, form, id, action }, 
     return redirect("/manage", "removed");
   }
   if (action === "move" && !isNew) {
-    const to = index + (text(form, "by") === "-1" ? -1 : 1);
-    if (to >= 0 && to < list.length) {
-      const moved = [...list];
-      [moved[index], moved[to]] = [moved[to], moved[index]];
-      await save({ sites: moved });
+    // Up and down stay within the site's folder.
+    const groups = groupSites(list);
+    if (swap(groups.find((g) => g.sites.includes(list[index])).sites, list[index], text(form, "by"))) {
+      await save({ sites: flatten(groups) });
       await log(`Moved ${list[index].name}`);
     }
     return redirect("/manage");
@@ -184,7 +231,7 @@ async function sites({ log, db, now, settings, ctx, isPost, form, id, action }, 
     await removeAsset(db, `site:${site.id}`);
     delete site.logo;
   }
-  await save({ sites: isNew ? [...list, site] : list.with(index, site) });
+  await save({ sites: flatten(groupSites(isNew ? [...list, site] : list.with(index, site))) });
   await log(isNew ? `Added the site ${site.name}` : `Edited the site ${site.name}`);
   return redirect("/manage", "saved");
 }
@@ -199,6 +246,7 @@ function readLook(form) {
     home: text(form, "home"),
     footer: text(form, "footer"),
     manageLink: form.has("manageLink"),
+    visitorThemes: form.has("visitorThemes"),
     css: text(form, "css"),
     ...(form.has("removeLogo") && { logo: null }),
   };
@@ -219,7 +267,7 @@ async function look({ log, db, now, settings, ctx, isPost, form, themes }, save)
     await removeAsset(db, "logo");
   }
   await save(values);
-  const labels = { title: "name", description: "description", theme: "theme", timezone: "time zone", accent: "color", home: "website link", footer: "footer text", manageLink: "Manage link", css: "custom CSS", logo: "logo" };
+  const labels = { title: "name", description: "description", theme: "theme", timezone: "time zone", accent: "color", home: "website link", footer: "footer text", manageLink: "Manage link", visitorThemes: "visitor settings", css: "custom CSS", logo: "logo" };
   const changed = [...new Set(Object.keys(values).filter((key) => values[key] !== settings[key]).map((key) => labels[key]))];
   if (changed.length) await log(`Changed the ${changed.join(", ")}`);
   return redirect("/manage/look", "saved");

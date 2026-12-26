@@ -9,6 +9,7 @@ import { renderStatus, textOn } from "../src/render.js";
 import { compile } from "../src/template.js";
 import { VARIABLES, variableDefaults, variableValues } from "../src/variables.js";
 import { dayOf, dayToText, duration, formatRange, fromInput, textToDay, toInput } from "../src/time.js";
+import { applyMode, readChoice } from "../src/visitor.js";
 import { ICON_ID, requestEmail } from "../src/email.js";
 import { html } from "../src/html.js";
 import { buildChart, buildDay, buildFeed, buildView, percent } from "../src/view.js";
@@ -325,4 +326,28 @@ test("every theme credits Uplight, even for settings saved when that could be tu
     const data = { checkedAt: NOW, sites: {}, days: new Map(), incidents: [], updates: [], maintenance: [] };
     assert.ok(renderStatus({ t: { source } }, settings, buildView(settings, data, NOW)).includes("Powered by Uplight</a>"), file);
   }
+});
+
+test("folders group sites in every theme, with one status each", () => {
+  const settings = { ...DEFAULTS, title: "T", sites: [site("a", { folder: "Shop" }), site("b"), site("c", { folder: "Shop" }), site("d", { folder: "<Lab>" })] };
+  const states = { a: { status: "up", ms: 5 }, b: { status: "up", ms: 5 }, c: { status: "down", ms: null }, d: { status: "maintenance", ms: null } };
+  const data = { checkedAt: NOW, sites: states, days: new Map(), incidents: [], updates: [], maintenance: [] };
+  const result = buildView(settings, data, NOW);
+  assert.deepEqual(result.folders.map((f) => [f.folder, f.sites.map((s) => s.id).join(), f.folderText]), [["", "b", "Up"], ["Shop", "a,c", "1 of 2 down"], ["<Lab>", "d", "Maintenance"]]);
+  for (const file of readdirSync(new URL("../themes/", import.meta.url)).filter((f) => f.endsWith(".html"))) {
+    const out = renderStatus({ t: { source: readFileSync(new URL(`../themes/${file}`, import.meta.url), "utf8") } }, { ...settings, theme: "t" }, result);
+    assert.equal(out.match(/<details class="folder"/g).length, 2, file);
+    assert.equal(out.match(/<details/g).length, out.match(/<\/details>/g).length, file);
+    assert.ok(out.includes("&lt;Lab&gt;") && !out.includes("<Lab>"), file);
+  }
+});
+
+test("a visitor's theme is read from the cookie, and only if it's allowed", () => {
+  const themes = { standard: {}, compact: {} };
+  const read = (cookie, visitorThemes = true) => readChoice({ headers: new Headers(cookie ? { Cookie: cookie } : {}) }, { visitorThemes }, themes);
+  assert.deepEqual(read("a=1; uplight=compact.dark"), { theme: "compact", mode: "dark" });
+  assert.deepEqual(read("uplight=.light"), { theme: "", mode: "light" });
+  for (const cookie of ["", "uplight=nope.", "uplight=constructor.", "uplight=<b>.dark", "xuplight=compact.dark"]) assert.equal(read(cookie).theme, "", cookie);
+  assert.deepEqual(read("uplight=compact.dark", false), { theme: "", mode: "" });
+  assert.equal(applyMode("@media (prefers-color-scheme: dark) {}", "light"), "@media (max-width: 0) {}");
 });

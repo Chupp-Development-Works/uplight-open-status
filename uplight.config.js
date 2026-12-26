@@ -13,6 +13,6 @@ export default {
     { id: "website", name: "Website", url: "https://example.com/", link: "https://example.com/" },
     { id: "docs", name: "Docs", url: "https://example.org/" },
     // Optional settings:
-    // { id: "api", name: "API", url: "https://api.example.com/health", method: "HEAD", expect: [200, 401] },
+    // { id: "api", name: "API", url: "https://api.example.com/health", folder: "Backend", method: "HEAD", expect: [200, 401] },
   ],
 };

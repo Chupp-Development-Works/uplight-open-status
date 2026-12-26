@@ -25,6 +25,32 @@ function localize() {
 }
 localize();
 
+// Folders a visitor closed stay closed, here and on their next visit.
+const FOLDERS = "uplight-closed-folders";
+let closed = [];
+try {
+  closed = JSON.parse(localStorage.getItem(FOLDERS)) ?? [];
+} catch {
+  // No storage in this browser. Folders just open again next time.
+}
+function closeFolders() {
+  for (const folder of document.querySelectorAll(".folder")) {
+    if (closed.includes(folder.dataset.folder)) folder.open = false;
+  }
+}
+closeFolders();
+document.addEventListener("toggle", (event) => {
+  const name = event.target.dataset?.folder;
+  if (name === undefined) return;
+  closed = closed.filter((other) => other !== name);
+  if (!event.target.open) closed.push(name);
+  try {
+    localStorage.setItem(FOLDERS, JSON.stringify(closed));
+  } catch {
+    // As above.
+  }
+}, true);
+
 let pop = null;
 let current = null;
 
@@ -156,22 +182,62 @@ async function markIcon() {
 }
 markIcon();
 
+function show(next) {
+  shown = next.body.innerHTML;
+  document.title = next.title;
+  document.body.className = next.body.className;
+  document.body.replaceChildren(...next.body.childNodes);
+  localize();
+  closeFolders();
+  const newIcon = next.querySelector("link[rel=icon]");
+  if (newIcon) document.querySelector("link[rel=icon]")?.replaceWith(newIcon);
+  markIcon();
+}
+
+// The visitor's own theme. The server reads the cookie and sends the page that
+// way, so there's no flash of the other theme on the next visit.
+async function changeLook(form, field) {
+  const choice = new FormData(form);
+  const theme = choice.get("theme") ?? "";
+  // The colors are switched off for themes that only have one set.
+  const mode = choice.get("mode") ?? form.querySelector("[name=mode]:checked").value;
+  const isDefault = !theme && !mode;
+  document.cookie = `uplight=${theme}.${mode}; path=/; samesite=lax; max-age=${isDefault ? 0 : 31_536_000}`;
+  try {
+    const response = await fetch(location.href, { cache: "no-store" });
+    if (!response.ok) throw new Error();
+    const next = new DOMParser().parseFromString(await response.text(), "text/html");
+    const { scrollTop } = document.getElementById("settings");
+    for (const style of document.head.querySelectorAll("style")) style.remove();
+    document.head.append(...next.head.querySelectorAll("style"));
+    show(next);
+    const dialog = document.getElementById("settings");
+    dialog?.showModal();
+    dialog?.querySelector(`[name=${field}]:checked`)?.focus();
+    if (dialog) dialog.scrollTop = scrollTop;
+  } catch {
+    location.reload();
+  }
+}
+document.addEventListener("change", (event) => {
+  const form = event.target.closest("#settings form");
+  if (form) changeLook(form, event.target.name);
+});
+document.addEventListener("click", (event) => {
+  if (event.target.closest(".open-settings")) document.getElementById("settings").showModal();
+  // A click outside the box lands on the dialog itself.
+  else if (event.target.id === "settings") event.target.close();
+});
+
 async function refresh() {
   if (pop || !getSelection().isCollapsed) return;
-  if (document.body.contains(document.activeElement) && document.activeElement !== document.body) return;
+  if (document.querySelector(":focus-visible, dialog[open]")) return;
   try {
     const response = await fetch(location.href, { cache: "no-store" });
     if (!response.ok || response.redirected) return;
     const next = new DOMParser().parseFromString(await response.text(), "text/html");
-    if (next.body.innerHTML === shown || pop) return;
-    shown = next.body.innerHTML;
-    document.title = next.title;
-    document.body.className = next.body.className;
-    document.body.replaceChildren(...next.body.childNodes);
-    localize();
-    const newIcon = next.querySelector("link[rel=icon]");
-    if (newIcon) document.querySelector("link[rel=icon]")?.replaceWith(newIcon);
-    markIcon();
+    if (next.body.innerHTML === shown || pop || document.querySelector("dialog[open]")) return;
+    show(next);
   } catch {
     // Offline or a blip. The next try is in 30 seconds.
   }

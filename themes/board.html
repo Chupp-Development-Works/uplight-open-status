@@ -33,6 +33,7 @@
   .top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 32px; padding: 24px 28px 20px; }
   h1 { font-size: 1.6rem; } .headline { font-size: 1.6rem; color: var(--status); }
   .notices { padding-inline: 20px; }
+  main { flex: 1; display: flex; flex-direction: column; } .folder > summary { padding-inline: 28px; } .folder-name { font-size: 1.6rem; }
   .tiles { flex: 1; display: flex; flex-wrap: wrap; gap: 12px; padding: 0 20px; }
   .tile { flex: 1 1 min(340px, 100%); min-height: 240px; background: var(--card); border-radius: var(--radius); padding: clamp(24px, 2.6vw, 44px); display: flex; flex-direction: column; gap: 20px; }
   .tile.down { background: var(--down); color: var(--on-status); }
@@ -47,7 +48,9 @@
 <body class="{{status}} {{size}}">
 <header class="top"><h1>{{>brand}}</h1><p class="headline">{{headline}}</p><p class="soft checked">{{#updated}}Checked {{>checked}}{{/updated}}{{^updated}}{{description}}{{/updated}}</p></header>
 <div class="notices">{{>maintenance}}</div>
-<main class="tiles">
+<main>
+  {{#folders}}{{>folderStart}}
+  <div class="tiles">
   {{#sites}}
   <section class="tile {{status}}">
     <div><p class="name">{{>siteName}}</p>{{>state}}</div>
@@ -56,6 +59,8 @@
     {{>days}}
   </section>
   {{/sites}}
+  </div>
+  {{>folderEnd}}{{/folders}}
 </main>
 {{>footer}}
 </body>

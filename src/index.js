@@ -14,13 +14,15 @@ import { handleRequest } from "./requests.js";
 import { deleteOldRequests, ensureSchema, loadCounts, loadForPage, loadPlan, loadSettings, saveCheck } from "./store.js";
 import { dayOf, textToDay } from "./time.js";
 import { buildDay, buildFeed, buildView } from "./view.js";
+import { readChoice } from "./visitor.js";
 
 const FONTS = { "/fonts/sans.woff2": sansFont, "/fonts/serif.woff2": serifFont };
 
 const defaults = validateConfig(userConfig, themes);
 
 const PAGE_CACHE_MS = 15_000;
-let page = { html: "", builtAt: 0 };
+// The data behind the page, and the page as built for each look visitors chose.
+let page = { data: null, html: new Map(), builtAt: 0 };
 let feed = { text: "", builtAt: 0 };
 
 async function runChecks(env, at) {
@@ -40,20 +42,25 @@ async function runChecks(env, at) {
   await sendAlerts(env, plan.settings, outcome.sites, at);
 }
 
-// `changes` are unsaved settings, for the live view at /manage.
-async function renderPublic(db, now, changes) {
+// The live view at /manage. `changes` are unsaved settings.
+async function renderPreview(db, now, changes) {
   const data = await loadForPage(db, now, defaults);
   const settings = { ...data.settings, ...changes };
-  return renderStatus(themes, settings, buildView(settings, data, now), { script: changes ? "" : liveJs });
+  return renderStatus(themes, settings, buildView(settings, data, now));
 }
 
-async function getPage(db) {
+async function getPage(db, request) {
   const now = Date.now();
   // Keeps a rush of visitors during an outage from rebuilding the page each time.
   if (now - page.builtAt > PAGE_CACHE_MS) {
-    page = { html: await renderPublic(db, now), builtAt: now };
+    page = { data: await loadForPage(db, now, defaults), html: new Map(), builtAt: now };
   }
-  return page.html;
+  const { data, html, builtAt } = page;
+  const { settings } = data;
+  const choice = readChoice(request, settings, themes);
+  const key = `${choice.theme}.${choice.mode}`;
+  if (!html.has(key)) html.set(key, renderStatus(themes, settings, buildView(settings, data, builtAt), { script: liveJs, choice }));
+  return html.get(key);
 }
 
 async function getFeed(db, origin) {
@@ -65,11 +72,11 @@ async function getFeed(db, origin) {
   return feed.text;
 }
 
-async function getDay(db, [text, siteId]) {
+async function getDay(db, [text, siteId], request) {
   const now = Date.now();
   const data = await loadForPage(db, now, defaults);
   const view = buildDay(data.settings, data, textToDay(text), now, siteId);
-  return view && renderDayPage(themes, data.settings, view, liveJs);
+  return view && renderDayPage(themes, data.settings, view, liveJs, readChoice(request, data.settings, themes));
 }
 
 async function serveLogo(db, siteId) {
@@ -99,7 +106,7 @@ export default {
         defaults,
         themes,
         serveLogo: (siteId) => serveLogo(env.DB, siteId),
-        renderPreview: (changes) => renderPublic(env.DB, Date.now(), changes),
+        renderPreview: (changes) => renderPreview(env.DB, Date.now(), changes),
         onChange: () => {
           page.builtAt = feed.builtAt = 0;
         },
@@ -138,12 +145,13 @@ export default {
     }
     await ensureSchema(env.DB);
     if (pathname === "/brand/logo" || logoOf) return serveLogo(env.DB, logoOf);
-    const html = day ? await getDay(env.DB, day) : await getPage(env.DB);
+    const html = day ? await getDay(env.DB, day, request) : await getPage(env.DB, request);
     if (!html) return new Response("There is no history for that day.", { status: 404 });
     return new Response(html, {
       headers: {
         "Content-Type": "text/html; charset=utf-8",
-        "Cache-Control": "public, max-age=15",
+        "Cache-Control": "private, max-age=15",
+        Vary: "Cookie", // It can hold a theme the visitor picked.
         "X-Content-Type-Options": "nosniff",
         "Referrer-Policy": "no-referrer",
       },

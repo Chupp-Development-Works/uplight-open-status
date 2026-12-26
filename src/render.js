@@ -2,6 +2,7 @@ import { escapeHtml, compile } from "./template.js";
 import { uplightIcon } from "./icon.js";
 import { BASE_CSS, PARTIALS } from "./partials.js";
 import { variableStyles } from "./variables.js";
+import { applyMode, settingsDialog } from "./visitor.js";
 
 const compiled = new Map();
 function compileOnce(source) {
@@ -32,11 +33,13 @@ function finish(html, settings, view, extraHead = "") {
 }
 
 // `script` keeps the page current and adds the pop-ups. Without scripts, the
-// page reloads itself instead.
-export function renderStatus(themes, settings, view, { script = "" } = {}) {
+// page reloads itself instead. `choice` is the visitor's own theme, if any.
+export function renderStatus(themes, settings, view, { script = "", choice = { theme: "", mode: "" } } = {}) {
+  const canSwitch = Boolean(settings.visitorThemes && script);
   // A theme can be deleted from the code while it's still the saved choice.
-  const theme = themes[settings.theme] ?? Object.values(themes)[0];
-  return finish(compileOnce(theme.source)(view), settings, view, script && `<noscript><meta http-equiv="refresh" content="60"></noscript><script type="module">${script}</script>`);
+  const theme = themes[choice.theme || settings.theme] ?? Object.values(themes)[0];
+  const html = finish(compileOnce(theme.source)({ ...view, canSwitch }), settings, view, script && `<noscript><meta http-equiv="refresh" content="60"></noscript><script type="module">${script}</script>`);
+  return applyMode(canSwitch ? html.replace("</body>", () => `${settingsDialog(themes, settings, choice)}</body>`) : html, choice.mode);
 }
 
 const REQUEST_PAGE = `<!doctype html>
@@ -97,7 +100,7 @@ const DAY_PAGE = `<!doctype html>
   main { max-width: 820px; padding-block: clamp(28px, 5vh, 52px) 56px; }
   h1 { font-size: clamp(2rem, 5.5vw, 3.2rem); line-height: 1.06; letter-spacing: -.03em; margin: clamp(28px, 6vh, 56px) 0 20px; }
   .move { display: flex; flex-wrap: wrap; gap: 8px 26px; } .move a:last-child { margin-left: auto; }
-  h2 { margin: 48px 0 16px; } .on-day { display: flex; justify-content: space-between; align-items: center; gap: 20px; padding: 16px 0; border-top: 1px solid var(--line); }
+  h2 { margin: 48px 0 16px; } .on-folder { margin: 30px 0 10px; font-size: 1.15rem; } .on-day { display: flex; justify-content: space-between; align-items: center; gap: 20px; padding: 16px 0; border-top: 1px solid var(--line); }
   .on-day a { text-decoration-color: transparent; } .on-day a:hover { text-decoration-color: currentColor; } .service { font-size: 1.35rem; margin: clamp(28px, 6vh, 56px) 0 6px; } .service + h1 { margin-top: 0; }
   .figures { display: flex; flex-wrap: wrap; gap: 14px 56px; margin: 36px 0; } .figures b { display: block; font-size: 2rem; line-height: 1.15; letter-spacing: -.02em; font-weight: 600; } .chart { margin-top: 32px; }
   .on-day .days { width: 12px; height: 34px; flex: none; margin-right: 18px; } .on-day .name { margin-right: auto; }
@@ -116,7 +119,7 @@ const DAY_PAGE = `<!doctype html>
   {{>chart}}
   {{/service}}
   {{^service}}<h2>Services</h2>
-  {{#sites}}<div class="on-day"><span class="days" aria-hidden="true"><span class="{{status}}"{{#cut}} style="--ok:{{ok}}%"{{/cut}}></span></span><span class="name">{{>siteLogo}}<a href="{{href}}">{{name}}</a></span><span class="soft">{{summary}}</span></div>{{/sites}}{{/service}}
+  {{#folders}}{{#folder}}<h3 class="on-folder">{{folder}}</h3>{{/folder}}{{#sites}}<div class="on-day"><span class="days" aria-hidden="true"><span class="{{status}}"{{#cut}} style="--ok:{{ok}}%"{{/cut}}></span></span><span class="name">{{>siteLogo}}<a href="{{href}}">{{name}}</a></span><span class="soft">{{summary}}</span></div>{{/sites}}{{/folders}}{{/service}}
   <h2>What happened</h2>
   {{^incidents}}<p class="soft">No incidents on this day.</p>{{/incidents}}
   {{#incidents}}<article class="incident {{#ongoing}}ongoing{{/ongoing}}">
@@ -127,12 +130,12 @@ const DAY_PAGE = `<!doctype html>
 </body>
 </html>`;
 
-export function renderDayPage(themes, settings, view, script) {
-  const theme = themes[settings.theme] ?? Object.values(themes)[0];
-  return finish(compileOnce(DAY_PAGE.replace("VARIABLES", () => variableStyles(theme.source)))(view), settings, view, `<script type="module">${script}</script>`);
+export function renderDayPage(themes, settings, view, script, choice) {
+  const theme = themes[choice.theme || settings.theme] ?? Object.values(themes)[0];
+  return applyMode(finish(compileOnce(DAY_PAGE.replace("VARIABLES", () => variableStyles(theme.source)))(view), settings, view, `<script type="module">${script}</script>`), choice.mode);
 }
 
-export function renderRequestPage(themes, settings, view) {
-  const theme = themes[settings.theme] ?? Object.values(themes)[0];
-  return finish(compileOnce(REQUEST_PAGE.replace("VARIABLES", () => variableStyles(theme.source)))(view), settings, view);
+export function renderRequestPage(themes, settings, view, choice) {
+  const theme = themes[choice.theme || settings.theme] ?? Object.values(themes)[0];
+  return applyMode(finish(compileOnce(REQUEST_PAGE.replace("VARIABLES", () => variableStyles(theme.source)))(view), settings, view), choice.mode);
 }

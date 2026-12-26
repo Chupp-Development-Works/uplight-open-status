@@ -49,13 +49,15 @@
   .top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 14px 32px; padding-block: 28px 24px; }
   h1 { font-size: 1.45rem; } .headline { font-size: 1.2rem; color: var(--status); } .overall { text-align: right; }
   main { padding-bottom: 40px; }
-  table { width: 100%; border-collapse: collapse; }
+  table { width: 100%; border-collapse: collapse; table-layout: fixed; } .service { width: 25%; } .now { width: 13%; } .num { width: 9%; }
   th { text-align: left; font-weight: 500; color: var(--soft); }
   th, td { padding: 15px 20px 15px 0; border-bottom: 1px solid var(--line); } tr > :last-child { padding-right: 0; }
   td.name { font-size: 1.08rem; } .num { text-align: right; white-space: nowrap; } .bars { width: 44%; } td .axis { display: none; }
+  /* The headings show once, above the first table. */
+  :is(table, .folder) ~ .folder thead { display: none; } .folder { margin: 22px 0 0; } .folder > summary { padding: 12px 0; border-bottom: 1px solid var(--line); } .folder-name { font-size: 1.15rem; }
   .live { display: none; } .one .live { display: block; margin-top: 40px; } .live svg { height: 150px; }
   h2 { margin: 48px 0 14px; }
-  @media (max-width: 760px) { .bars, .response { display: none; } .overall { text-align: left; } }
+  @media (max-width: 760px) { .bars, .response { display: none; } .service { width: auto; } .now { width: 34%; } .num { width: 22%; } .overall { text-align: left; } }
 </style>
 </head>
 <body class="{{status}} {{size}}">
@@ -65,13 +67,14 @@
 </header>
 <main class="wrap">
   {{>maintenance}}
+  {{#folders}}{{>folderStart}}
   <table>
-    <thead><tr><th>Service</th><th>Status</th><th class="bars">Last {{historyDays}} days</th><th class="num">Uptime</th><th class="num response">Response</th></tr></thead>
+    <thead><tr><th class="service">Service</th><th class="now">Status</th><th class="bars">Last {{historyDays}} days</th><th class="num">Uptime</th><th class="num response">Response</th></tr></thead>
     <tbody>
       {{#sites}}
       <tr>
-        <td class="name">{{>siteName}}</td>
-        <td>{{>state}}</td>
+        <td class="name service">{{>siteName}}</td>
+        <td class="now">{{>state}}</td>
         <td class="bars">{{>days}}</td>
         <td class="num">{{uptime}}</td>
         <td class="num response">{{response}}</td>
@@ -79,6 +82,7 @@
       {{/sites}}
     </tbody>
   </table>
+  {{>folderEnd}}{{/folders}}
   <div class="live">{{#sites}}{{>chart}}{{/sites}}</div>
   <h2>Incidents</h2>
   {{>incidents}}

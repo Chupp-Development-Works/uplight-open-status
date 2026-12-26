@@ -6,6 +6,10 @@ export const PARTIALS = {
 
   siteName: `{{>siteLogo}}{{#link}}<a class="out" href="{{link}}">{{name}}</a>{{/link}}{{^link}}{{name}}{{/link}}{{#about}}<span class="about">{{about}}</span>{{/about}}`,
 
+  // Go around {{#sites}} inside {{#folders}}. Sites without a folder get neither.
+  folderStart: `{{#folder}}<details class="folder" open data-folder="{{folder}}"><summary><span class="folder-name">{{folder}}</span><span class="state {{folderStatus}}">{{folderText}}</span></summary>{{/folder}}`,
+  folderEnd: `{{#folder}}</details>{{/folder}}`,
+
   state: `<span class="state {{status}}">{{statusText}}</span>`,
 
   days: `<div class="history"><div class="days" role="group" aria-label="{{uptime}} uptime over {{period}}">{{#days}}{{#href}}<a class="{{status}}"{{#cut}} style="--ok:{{ok}}%"{{/cut}} href="{{href}}"{{^last}} tabindex="-1"{{/last}}{{#here}} aria-current="date"{{/here}} title="{{label}}"{{#info}} data-info="{{info}}"{{/info}}></a>{{/href}}{{^href}}<i title="{{label}}"></i>{{/href}}{{/days}}</div><div class="axis"><span>{{historyDays}} days ago</span>{{#removedNote}}<span>{{removedNote}}</span>{{/removedNote}}<span>Today</span></div></div>`,
@@ -34,7 +38,7 @@ export const PARTIALS = {
 
   footer: `<footer class="foot"><div class="foot-in">
     <p>{{footer}}</p>
-    <div class="foot-links"><a class="out" href="https://github.com/Chupp-Development-Works/uplight-open-status">Powered by Uplight</a>{{#manageLink}}<a href="/manage">Manage</a>{{/manageLink}}{{#requestsOpen}}<a class="button" href="/request">Submit a request</a>{{/requestsOpen}}</div>
+    <div class="foot-links"><a class="out" href="https://github.com/Chupp-Development-Works/uplight-open-status">Powered by Uplight</a>{{#canSwitch}}<button type="button" class="open-settings"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4.500h5M11 4.500h3M2 11.500h3M9 11.500h5"/><circle cx="9" cy="4.500" r="2"/><circle cx="7" cy="11.500" r="2"/></svg>Settings</button>{{/canSwitch}}{{#manageLink}}<a href="/manage">Manage</a>{{/manageLink}}{{#requestsOpen}}<a class="button" href="/request">Submit a request</a>{{/requestsOpen}}</div>
   </div></footer>`,
 };
 
@@ -86,5 +90,13 @@ html{scrollbar-color:var(--none) transparent}
 .button{display:inline-block;padding:10px 18px;border:0;border-radius:var(--radius);background:var(--accent);color:var(--on-accent);font:600 1rem/1.4 var(--font);text-decoration:none;cursor:pointer}.button:hover{background:color-mix(in srgb,var(--accent) 86%,var(--bg))}
 .foot{margin-top:auto;font-size:.95rem;color:var(--soft)}
 .foot-in{width:100%;max-width:var(--width);margin-inline:auto;padding:24px clamp(20px,4vw,40px) 28px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px 28px}
+.folder{margin-bottom:14px}.folder>summary{display:flex;align-items:baseline;gap:12px;padding:16px 2px;cursor:pointer;list-style:none}.folder>summary::-webkit-details-marker{display:none}
+.folder>summary::before{content:"";flex:none;align-self:center;width:.5em;height:.5em;border:solid var(--soft);border-width:0 2px 2px 0;rotate:-45deg}.folder[open]>summary::before{rotate:45deg}.folder-name{font:600 1.3rem/1.3 var(--heading-font);overflow-wrap:anywhere;margin-right:auto}
+.folder:not([open]){border-bottom:1px solid var(--line)}
+.open-settings{display:inline-flex;align-items:center;gap:8px;padding:0;border:0;background:none;color:inherit;font:inherit;cursor:pointer;text-decoration:underline;text-decoration-color:color-mix(in srgb,currentColor 40%,transparent);text-underline-offset:.22em}.open-settings:hover{text-decoration-color:currentColor}.open-settings svg{width:1.05em;height:1.05em;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round}
+.settings{width:min(680px,calc(100vw - 28px));max-height:min(86vh,760px);overflow:auto;padding:26px clamp(20px,4vw,34px) 28px;border:1px solid var(--line);border-radius:min(var(--radius),16px);background:var(--bg);color:var(--ink)}.settings::backdrop{background:#0009}.settings .row{align-items:center}.settings h2{margin:0}
+.settings fieldset{margin:22px 0 0;padding:0;border:0;min-width:0}.settings legend{font-weight:600;margin-bottom:10px;padding:0}.settings p{margin-top:12px}.settings fieldset+p{margin-top:22px}.settings label{cursor:pointer;position:relative}.settings input{position:absolute;opacity:0}
+.modes{display:flex;border:1px solid var(--soft);border-radius:min(var(--radius),10px);overflow:hidden}.modes label{flex:1;text-align:center}.modes label+label{border-left:1px solid var(--soft)}.modes span{display:block;padding:9px 6px}.modes input:checked+span{background:var(--ink);color:var(--bg);font-weight:600}.modes input:focus-visible+span{outline:3px solid var(--accent);outline-offset:-5px}fieldset:disabled .modes{opacity:.45}
+.looks{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:16px 14px}.looks svg{display:block;width:100%;border-radius:8px;margin-bottom:7px;box-shadow:0 0 0 1px var(--soft)}.looks input:checked~svg{box-shadow:0 0 0 2px var(--bg),0 0 0 5px var(--ink)}.looks input:checked~span{font-weight:600}.looks input:focus-visible~svg{outline:3px solid var(--accent);outline-offset:6px}.looks .soft{font-weight:400}
 .foot-links{display:flex;flex-wrap:wrap;align-items:center;gap:12px 26px;margin-left:auto}
 `;
