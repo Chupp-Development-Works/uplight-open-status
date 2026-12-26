@@ -3,7 +3,7 @@ import { TEST_ALERT } from "./alerts.js";
 import { probe } from "./check.js";
 import cloudflareCloud from "./third-party/cloudflare-cloud.png";
 import appJs from "./manage.client.js";
-import { groupSites, LEAD_DAYS, lookProblem, MAX_FOLDER_NAME, MAX_SITES, newSiteId, requestsProblem, siteProblem } from "./config.js";
+import { allGroups, folderNames, LEAD_DAYS, lookProblem, MAX_FOLDER_NAME, MAX_SITES, newSiteId, requestsProblem, siteProblem } from "./config.js";
 import { isNewer, latestVersion, version } from "./update.js";
 import * as pages from "./manage-pages.js";
 import { channelsIn, deliver, forward } from "./notify.js";
@@ -33,7 +33,6 @@ const text = (form, name) => String(form.get(name) ?? "").replace(/\r\n/g, "\n")
 function readSite(form) {
   const site = { name: text(form, "name"), url: text(form, "url") };
   if (text(form, "about")) site.about = text(form, "about");
-  if (text(form, "folder")) site.folder = text(form, "folder").replace(/\s+/g, " ");
   if (text(form, "link")) site.link = text(form, "link");
   if (text(form, "method") !== "GET") site.method = text(form, "method");
   if (text(form, "expect")) site.expect = text(form, "expect").split(/[\s,]+/).filter(Boolean).map(Number);
@@ -154,7 +153,8 @@ async function showSites({ db, ctx }) {
   return send(pages.sitesPage(ctx, states, charts));
 }
 
-const flatten = (groups) => groups.flatMap((g) => g.sites);
+// Sites are stored in the order they show, one folder after another.
+const inOrder = (settings) => allGroups(settings).flatMap((g) => g.sites);
 
 // Saves an arrangement made by dragging: [{ folder, ids }], in order. It comes
 // from a page that may be a little old, so sites it doesn't mention keep their
@@ -168,7 +168,7 @@ async function arrange({ log, settings, form }, save) {
     return new Response("Not an arrangement", { status: 400 });
   }
   const left = new Map(settings.sites.map((s) => [s.id, s]));
-  const known = new Set(settings.sites.map((s) => s.folder ?? ""));
+  const known = new Set(folderNames(settings));
   const arranged = [];
   for (const { folder, ids } of groups) {
     for (const id of ids) {
@@ -176,34 +176,43 @@ async function arrange({ log, settings, form }, save) {
       if (!site) continue;
       left.delete(id);
       const { folder: old, ...rest } = site;
-      // Folders are made and renamed elsewhere, so an unknown one means it was
-      // renamed in the meantime.
+      // An unknown folder was renamed or deleted in the meantime.
       const to = known.has(folder) || folder === "" ? folder : old;
       arranged.push(to ? { ...rest, folder: to } : rest);
     }
   }
-  const list = flatten(groupSites([...arranged, ...left.values()]));
-  const same = list.every((s, i) => s.id === settings.sites[i].id && s.folder === settings.sites[i].folder);
-  if (!same) {
-    await save({ sites: list });
+  const folders = [...new Set([...groups.map((g) => g.folder).filter((name) => known.has(name)), ...known])];
+  const sites = inOrder({ sites: [...arranged, ...left.values()], folders });
+  if (JSON.stringify([sites, folders]) !== JSON.stringify([settings.sites, settings.folders])) {
+    await save({ sites, folders });
     await log("Rearranged the sites");
   }
   return new Response(null, { status: 204 });
 }
 
-// A folder is only a name that its sites share, so there's nothing else to save.
 async function folders({ log, settings, form, id }, save) {
+  const names = folderNames(settings);
+  const to = text(form, "name").replace(/\s+/g, " ").slice(0, MAX_FOLDER_NAME);
+  if (id === "new") {
+    // First, so it's in view and ready to drag sites into.
+    if (to && !names.includes(to)) {
+      await save({ folders: [to, ...names], sites: inOrder({ sites: settings.sites, folders: [to, ...names] }) });
+      await log(`Added the folder ${to}`);
+    }
+    return redirect("/manage");
+  }
   const name = text(form, "folder");
-  if (id !== "rename" || !name || !settings.sites.some((s) => s.folder === name)) return null;
-  // No name takes the sites out of the folder.
-  const to = form.get("action") === "ungroup" ? "" : text(form, "name").replace(/\s+/g, " ").slice(0, MAX_FOLDER_NAME);
-  const renamed = settings.sites.map((s) => {
+  if (!["rename", "delete"].includes(id) || !names.includes(name)) return null;
+  const next = id === "delete" ? "" : to;
+  if (id === "rename" && !next) return redirect("/manage");
+  const sites = settings.sites.map((s) => {
     if (s.folder !== name) return s;
     const { folder, ...rest } = s;
-    return to ? { ...rest, folder: to } : rest;
+    return next ? { ...rest, folder: next } : rest;
   });
-  await save({ sites: flatten(groupSites(renamed)) });
-  await log(to ? `Renamed the folder ${name} to ${to}` : `Removed the folder ${name}`);
+  const left = [...new Set(names.map((n) => (n === name ? next : n)).filter(Boolean))];
+  await save({ sites: inOrder({ sites, folders: left }), folders: left });
+  await log(next ? `Renamed the folder ${name} to ${next}` : `Deleted the folder ${name}`);
   return redirect("/manage", "saved");
 }
 
@@ -227,6 +236,7 @@ async function sites({ log, db, now, settings, ctx, isPost, form, id, action }, 
   site.id = isNew ? newSiteId(site.name, list) : id;
   const { file, problem: logoProblem } = readLogo(form);
   if (!isNew && list[index].logo) site.logo = list[index].logo;
+  if (!isNew && list[index].folder) site.folder = list[index].folder;
   const options = { id: isNew ? undefined : id, lostFile: Boolean(file) };
   const problem = siteProblem(site) ?? logoProblem ?? (isNew && list.length >= MAX_SITES ? `The limit is ${MAX_SITES} sites.` : null);
   if (problem) return send(pages.sitePage({ ...ctx, problem }, { ...site, expect: text(form, "expect") }, options), 400);
@@ -238,7 +248,7 @@ async function sites({ log, db, now, settings, ctx, isPost, form, id, action }, 
     await removeAsset(db, `site:${site.id}`);
     delete site.logo;
   }
-  await save({ sites: flatten(groupSites(isNew ? [...list, site] : list.with(index, site))) });
+  await save({ sites: inOrder({ sites: isNew ? [...list, site] : list.with(index, site), folders: settings.folders }) });
   await log(isNew ? `Added the site ${site.name}` : `Edited the site ${site.name}`);
   return redirect("/manage", "saved");
 }

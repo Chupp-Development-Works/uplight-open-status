@@ -346,6 +346,9 @@ async function poll() {
 poll();
 setInterval(poll, LIVE_MS);
 
+const newFolder = document.querySelector(".new-folder");
+newFolder?.addEventListener("toggle", () => newFolder.open && newFolder.querySelector("input").focus());
+
 // Sites: drag a site by its grip, or anywhere on it with a mouse. Folders move by
 // their grip, and take their sites along.
 const board = document.getElementById("live-sites");
@@ -433,7 +436,7 @@ if (board) {
 
   // Also scrolls when the pointer is near the top or bottom.
   function follow() {
-    if (!drag?.ghost) return;
+    if (!drag?.ghost) return; // Dropped.
     const { ghost, x, y, dx, dy } = drag;
     let moved = x !== drag.lastX || y !== drag.lastY;
     drag.lastX = x;
@@ -451,14 +454,22 @@ if (board) {
     }
     // Only when something moved, or the page shifting would count as a move.
     if (moved) place(x, y);
+    if (!isFolder(drag.item)) showTarget(drag.item.closest(".group"));
     requestAnimationFrame(follow);
   }
+
+  // Lights up the folder a site is about to go into.
+  const showTarget = (group) => {
+    for (const other of board.querySelectorAll(".group.over")) if (other !== group) other.classList.remove("over");
+    group?.classList.add("over");
+  };
 
   function end(cancelled) {
     const { item, ghost, parent, next } = drag;
     drag = null;
     if (!ghost) return;
     ghost.remove();
+    showTarget(null);
     for (const list of board.querySelectorAll(".modules")) list.style.minHeight = "";
     item.classList.remove("dragging");
     document.documentElement.classList.remove("is-dragging");

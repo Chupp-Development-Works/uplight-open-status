@@ -1,5 +1,5 @@
 import { MIN_PASSWORD_LENGTH } from "./auth.js";
-import { groupSites, KEEP_DAYS, LEAD_DAYS, MAX_FOLDER_NAME, MAX_SITES, METHODS } from "./config.js";
+import { allGroups, KEEP_DAYS, LEAD_DAYS, MAX_FOLDER_NAME, MAX_SITES, METHODS } from "./config.js";
 import { HOME } from "./update.js";
 import { DAY_MS } from "./store.js";
 import { html, raw } from "./html.js";
@@ -47,8 +47,9 @@ const CSS = html`<style>${raw(FONT_CSS)}
   .side-end .update[hidden] { display: none; } .side-end .update { display: block; padding: 10px 14px; border-radius: 9px; background: #ffd63d; color: #1d1700; font-weight: 600; text-decoration: none; } .side-end .update:hover { background: #ffe06b; } ol { padding-left: 1.3em; margin: 6px 0 0; } ol li { margin-top: 5px; }
   .grip { margin-left: auto; border-color: transparent; background: none; cursor: grab; touch-action: none; } .grip svg { stroke-width: 2.6; } .folder-head .grip { margin: 0 -8px 0 -9px; }
   .dragging { opacity: .35; outline: 2px dashed var(--pick); outline-offset: 2px; border-radius: 12px; } .ghost { position: fixed; z-index: 40; margin: 0; pointer-events: none; box-shadow: 0 18px 44px #0005; rotate: 1.2deg; } .folder-head.ghost { background: var(--card); padding: 12px 18px; border-radius: 12px; }
-  .is-dragging, .is-dragging * { cursor: grabbing !important; user-select: none; } .group > .modules:empty { min-height: 72px; border: 2px dashed var(--field); border-radius: 12px; } .is-dragging .handle { visibility: hidden; } .group[data-folder=""] > .modules:empty::before { content: "Drag a site here to take it out of its folder"; margin: auto; color: var(--soft); }
-  .folder-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin: 38px 0 14px; } .folder-head h2 { margin: 0; } .folder-head form { margin: 0; } .folder-head .rename { margin: 0; } .rename summary { cursor: pointer; color: var(--soft); text-decoration: underline; text-underline-offset: .2em; list-style: none; } .rename summary::-webkit-details-marker { display: none; } .rename[open] summary { display: none; } .rename input { width: 220px; }
+  .is-dragging, .is-dragging * { cursor: grabbing !important; user-select: none; } .group > .modules:empty { min-height: 76px; border: 2px dashed var(--field); border-radius: 12px; } .group.over { outline: 3px solid var(--pick); outline-offset: 3px; border-radius: 16px; } .is-folder { margin-top: 22px; padding: 16px 18px 18px; border: 1px solid var(--field); border-radius: 16px; } .is-folder > .modules:empty::before { content: "Drag sites in here"; margin: auto; color: var(--soft); }
+  .rename > summary { margin: 0; font-weight: 500; } .head:has(.new-folder) { align-items: center; } .head .new-folder { margin: 0 0 0 auto; } .new-folder .button { color: var(--ink); text-decoration: none; } .folder-head .rename, .folder-head form { display: flex; align-items: center; } .folder-head { align-items: baseline; } .folder-head .grip { align-self: center; } .link { border: 0; background: none; padding: 0; color: var(--soft); text-decoration: underline; text-underline-offset: .2em; font-weight: inherit; } .is-dragging .handle { visibility: hidden; } .group[data-folder=""] > .modules:empty::before { content: "Drag a site here to take it out of its folder"; margin: auto; color: var(--soft); }
+  .folder-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin: 0 0 14px; } .folder-head h2 { margin: 0; } .folder-head form { margin: 0; } .folder-head .rename { margin: 0; } .rename summary { cursor: pointer; color: var(--soft); text-decoration: underline; text-underline-offset: .2em; list-style: none; } .rename summary::-webkit-details-marker { display: none; } .rename[open] summary { display: none; } .rename input { width: 220px; }
   .site-card { display: flex; flex-direction: column; gap: 16px; max-width: 560px; } .site-card .row { display: flex; justify-content: space-between; gap: 14px; align-items: baseline; } .site-card .url { overflow-wrap: anywhere; margin: 2px 0 0; } .site-card .actions { margin-top: auto; } .site-card .state { white-space: nowrap; }
   .site-card .spark { width: 100%; height: 64px; border-bottom: 1px solid var(--line); } .no-chart { height: 64px; display: grid; place-items: center; background: var(--well); border-radius: 8px; margin: 0; } .site-card .row.soft { font-size: .95rem; margin-top: -6px; } .push { margin-left: auto; }
   .drop { border: 2px dashed var(--field); border-radius: 12px; padding: 18px; display: block; margin: 0; font-weight: normal; position: relative; } .drop:hover, .drop.over { border-color: var(--pick); background: var(--well); } .drop:focus-within { outline: 3px solid var(--pick); outline-offset: 2px; }
@@ -190,23 +191,24 @@ const grip = (label) => html`<button type="button" class="icon grip" data-tip="D
 
 const folderHead = (folder) => html`<div class="folder-head">${grip(`the folder ${folder}`)}<h2>${folder}</h2>
     <details class="rename"><summary>Rename</summary><form class="actions" method="post" action="/manage/folders/rename"><input type="hidden" name="folder" value="${folder}">
-      <input name="name" value="${folder}" maxlength="${MAX_FOLDER_NAME}" aria-label="Folder name"><button class="primary">Save</button><button name="action" value="ungroup">Take sites out</button></form></details></div>`;
+      <input name="name" value="${folder}" maxlength="${MAX_FOLDER_NAME}" aria-label="Folder name"><button class="primary">Save</button></form></details>
+    <form method="post" action="/manage/folders/delete"><input type="hidden" name="folder" value="${folder}"><button class="link" data-tip="Its sites stay">Delete folder</button></form></div>`;
 
 export function sitesPage(ctx, states, charts) {
   const { sites } = ctx.settings;
-  const groups = groupSites(sites);
-  // Somewhere to drop a site that should leave its folder.
-  if (groups[0]?.folder) groups.unshift({ folder: "", sites: [] });
+  const groups = allGroups(ctx.settings);
+  const canMove = sites.length > 1 || groups.length > 1;
   return shell({ ...ctx, tab: "sites", title: "Sites" }, html`
-  <div class="head"><h1>Sites</h1>${sites.length < MAX_SITES ? html`<a class="button primary" href="/manage/sites/new">Add a site</a>` : html`<span class="soft">You've reached the limit of ${MAX_SITES} sites.</span>`}</div>
-  <div id="live-sites" data-live>${sites.length === 0 ? html`<div class="card"><p>No sites yet.</p><p class="soft">Add the first one and Uplight checks it every minute.</p></div>` : html`${groups.map(({ folder, sites: inside }) => html`<div class="group" data-folder="${folder}">${folder && folderHead(folder)}<div class="modules">${inside.map((site) => {
+  <div class="head"><h1>Sites</h1><details class="rename new-folder"><summary class="button">New folder</summary><form class="actions" method="post" action="/manage/folders/new">
+    <input name="name" maxlength="${MAX_FOLDER_NAME}" placeholder="Folder name" aria-label="Folder name" required><button class="primary">Add folder</button></form></details>${sites.length < MAX_SITES ? html`<a class="button primary" href="/manage/sites/new">Add a site</a>` : html`<span class="soft">You've reached the limit of ${MAX_SITES} sites.</span>`}</div>
+  <div id="live-sites" data-live>${sites.length === 0 && groups.length === 1 ? html`<div class="card"><p>No sites yet.</p><p class="soft">Add the first one and Uplight checks it every minute.</p></div>` : html`${groups.map(({ folder, sites: inside }) => html`<div class="group ${folder && "is-folder"}" data-folder="${folder}">${folder && folderHead(folder)}<div class="modules">${inside.map((site) => {
     const status = states[site.id]?.status ?? "pending";
     const chart = charts[site.id];
     return html`<section class="card site-card" data-id="${site.id}">
       <div><div class="row"><span class="name">${siteLogo(site)}${site.name}</span><span class="state ${status}">${STATUS[status]}</span></div><p class="soft url">${site.url}</p></div>
       ${chart ? html`<svg class="spark" viewBox="0 0 600 100" preserveAspectRatio="none" role="img" aria-label="Response time, last hour. Average ${chart.average}.">${chart.gaps.map((g) => html`<rect x="${g.at}" y="0" width="${g.wide}" height="100"/>`)}<path d="${chart.line}"/></svg>
       <div class="row soft"><span>Last hour</span><span>Average ${chart.average}</span></div>` : html`<p class="no-chart soft">${status === "down" ? "No answer in the last hour" : "The chart starts after two checks"}</p>`}
-      <div class="actions"><a class="button" href="/manage/sites/${site.id}" aria-label="Edit ${site.name}">Edit</a>${sites.length > 1 && grip(site.name)}</div></section>`;
+      <div class="actions"><a class="button" href="/manage/sites/${site.id}" aria-label="Edit ${site.name}">Edit</a>${canMove && grip(site.name)}</div></section>`;
   })}</div></div>`)}`}</div>`);
 }
 
@@ -221,9 +223,6 @@ export function sitePage(ctx, site, { id, result, lostFile } = {}) {
     <div class="field"><label for="name">Name</label><input id="name" name="name" value="${site.name}" maxlength="60" required></div>
     <div class="field"><label for="about">Description (optional)</label><input id="about" name="about" value="${site.about}" maxlength="120" placeholder="Orders and customer accounts">
       <p class="hint">A short line under the name on the status page.</p></div>
-    <div class="field"><label for="folder">Folder (optional)</label><input id="folder" name="folder" value="${site.folder}" maxlength="${MAX_FOLDER_NAME}" list="folders" autocomplete="off" placeholder="Shop">
-      <datalist id="folders">${groupSites(ctx.settings.sites).filter((g) => g.folder).map((g) => html`<option value="${g.folder}"></option>`)}</datalist>
-      <p class="hint">Groups this site with others. Choose a folder you have, or type a new name.</p></div>
     <fieldset><legend>Logo (optional)</legend>${logoDrop(id && site.logo ? `/manage/logo/${id}?v=${site.logo}` : "", site.logo ? "Drop a new logo here, or click to choose" : "Drop this site's logo here, or click to choose")}
       <p class="hint">Shown next to the name. PNG, JPEG, WebP or SVG, up to 200 KB. Check that it can be seen on both white and black.</p>
       ${site.logo && checkbox("removeLogo", false, "Remove this logo")}</fieldset>

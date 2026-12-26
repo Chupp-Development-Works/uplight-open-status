@@ -147,9 +147,9 @@ Changes reach visitors within a minute. You don't need to deploy again.
 
 ### Folders
 
-To group sites, give them the same **Folder** name when you edit them. Each folder shows one status for everything inside it, such as "1 of 3 down". Visitors can close a folder, and it stays closed for them.
+On the **Sites** tab, select **New folder** and name it. Then drag sites into it. On the status page, each folder shows one status for everything inside it, such as "1 of 3 down". Visitors can close a folder, and it stays closed for them. They don't see empty folders.
 
-On the **Sites** tab, drag sites and folders into the order you want. Drag a site into another folder to move it there, or to the top to take it out. On a phone, drag by the dots. On a keyboard, focus the dots and use the arrow keys. You can also rename a folder, or take all its sites out. Sites without a folder come first.
+You can drag sites and folders into any order. On a phone, drag by the dots. On a keyboard, focus the dots and use the arrow keys. Sites outside a folder come first. To take a site out of its folder, drag it to the top. Deleting a folder keeps its sites.
 
 ### Removing data
 

@@ -16,6 +16,7 @@ export const DEFAULTS = {
   manageLink: true,
   visitorThemes: true, // Visitors can pick another theme for themselves.
   css: "",
+  folders: [], // Names, in order. Kept so a folder can be empty.
   logo: null, // Set by uploading one at /manage.
   requests: { open: true, emailTo: "", emailFrom: "", webhook: "", keepDays: { inbox: 0, archive: 0, done: 30 } },
   // `address` is where your status page is, so alerts can link to it.
@@ -34,6 +35,12 @@ export function groupSites(sites) {
   }
   return [...folders].map(([folder, inside]) => ({ folder, sites: inside })).filter(({ sites: inside }) => inside.length > 0);
 }
+
+export const folderNames = ({ sites, folders }) => [...new Set([...folders, ...sites.map((s) => s.folder).filter(Boolean)])];
+
+// The same for the manager: every folder, in its own order, even empty ones.
+export const allGroups = (settings) =>
+  ["", ...folderNames(settings)].map((folder) => ({ folder, sites: settings.sites.filter((s) => (s.folder ?? "") === folder) }));
 
 export const isEmail = (value) => value.length <= 200 && /^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]+$/.test(value);
 
