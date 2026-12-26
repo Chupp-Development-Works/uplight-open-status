@@ -1,6 +1,6 @@
 {
   "name": "uplight",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "A tiny, themeable status page that runs on one free Cloudflare Worker.",
   "license": "MIT",
   "private": true,
@@ -15,7 +15,15 @@
   },
   "cloudflare": {
     "bindings": {
-      "DB": { "description": "Stores uptime history and incidents. Tables are created automatically." }
+      "ADMIN_PASSWORD": {
+        "description": "The password for your **/manage** page. Use at least 12 characters. You can switch to Cloudflare login later."
+      },
+      "DB": {
+        "description": "Stores settings, uptime history, incidents and requests. Keep the default. Tables are created for you."
+      },
+      "EMAIL": {
+        "description": "Sends form requests to your own verified addresses. Optional, and set up later at **/manage**."
+      }
     }
   }
 }

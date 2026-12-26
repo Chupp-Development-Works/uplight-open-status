@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{title}}: {{headline}}</title>
+<!-- Incident history first, with services alongside. -->
+<style id="variables">
+  :root {
+    --bg: #ffffff;
+    --card: #f5f6f4;
+    --ink: #232820;
+    --soft: #5f665b;
+    --line: #dcdfd8;
+    --accent: #38522f;
+    --on-accent: #ffffff;
+    --up: #3a6b32;
+    --partial: #8a6110;
+    --down: #a5382c;
+    --none: #d3d7ce;
+    --on-status: #ffffff;
+    --font: system-ui, -apple-system, "Segoe UI", sans-serif;
+    --heading-font: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+    --radius: 3px;
+    --width: 1120px;
+    --bar-height: 12px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #171a16;
+      --card: #1f231d;
+      --ink: #e9ece5;
+      --soft: #a5ab9e;
+      --line: #333930;
+      --accent: #b2cf9f;
+      --on-accent: #171a16;
+      --up: #8cc27d;
+      --partial: #deb25a;
+      --down: #ee8b7d;
+      --none: #3e453a;
+      --on-status: #171a16;
+    }
+  }
+</style>
+<style>
+  main { padding-block: clamp(32px, 6vh, 64px); }
+  h1 { font-size: 1.15rem; font-weight: 600; }
+  .headline { font-size: clamp(2.2rem, 5vw, 3.7rem); line-height: 1.08; margin: clamp(24px, 6vh, 56px) 0 10px; text-wrap: balance; }
+  .columns { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 40px 72px; margin-top: 44px; padding-top: 32px; border-top: 3px solid var(--status); }
+  h2 { font-size: 1.6rem; font-weight: 600; margin-bottom: 8px; }
+  .incident { padding: 22px 0; } .incident .name { font-size: 1.15rem; }
+  .site { padding: 13px 0; border-bottom: 1px solid var(--line); } .days { gap: 0; margin: 8px 0 5px; }
+  @media (max-width: 860px) { .columns { grid-template-columns: minmax(0, 1fr); } .services { order: -1; } }
+</style>
+</head>
+<body class="{{status}}">
+<main class="wrap">
+  <h1>{{>brand}}</h1>
+  <p class="headline">{{headline}}</p>
+  <p class="soft">{{#updated}}Last checked {{updated}}{{/updated}}{{^updated}}{{description}}{{/updated}}</p>
+  <div class="columns">
+    <section>
+      {{>maintenance}}
+      <h2>Incident history</h2>
+      {{>incidents}}
+    </section>
+    <section class="services">
+      <h2>Services</h2>
+      {{#sites}}
+      <div class="site">
+        <div class="row"><span class="name">{{>siteName}}</span><span class="state {{status}}">{{statusText}}</span></div>
+        {{>days}}
+        <p class="soft">{{uptime}} over {{period}}</p>
+      </div>
+      {{/sites}}
+    </section>
+  </div>
+</main>
+{{>footer}}
+</body>
+</html>

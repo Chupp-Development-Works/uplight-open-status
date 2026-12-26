@@ -1,10 +1,14 @@
+<img src="docs/icon.svg" width="72" height="72" alt="Uplight icon">
+
 # Uplight
 
-An open source status page for your websites and services. Uplight checks each site every minute, keeps 90 days of uptime history, records incidents, and publishes the results on a page you can fully restyle.
+An open source status page for your websites and services. Uplight checks each site every minute, keeps 90 days of uptime history, records incidents, and publishes it all on a page you can make your own.
 
-It runs as a single Cloudflare Worker with a D1 database, and it fits in Cloudflare's free plan. Because it doesn't run on your own server, the page stays up when your server goes down.
+It runs as a single Cloudflare Worker with a D1 database and fits in Cloudflare's free plan. Because it doesn't run on your own server, the page stays up when your server goes down.
 
-![Uplight with the standard theme](docs/standard.png)
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/TheDrDano/uplight-open-status)
+
+![The Look tab, with the live view beside it](docs/manage.png)
 
 ## Contents
 
@@ -12,8 +16,10 @@ It runs as a single Cloudflare Worker with a D1 database, and it fits in Cloudfl
 - [Install](#install)
 - [Set up sign-in](#set-up-sign-in)
 - [Manage your page](#manage-your-page)
-- [Set it up from a file instead](#set-it-up-from-a-file-instead)
 - [Themes](#themes)
+- [Branding and custom CSS](#branding-and-custom-css)
+- [Request form](#request-form)
+- [Set it up from a file instead](#set-it-up-from-a-file-instead)
 - [Make a theme](#make-a-theme)
 - [Use your own domain](#use-your-own-domain)
 - [Troubleshooting](#troubleshooting)
@@ -22,25 +28,35 @@ It runs as a single Cloudflare Worker with a D1 database, and it fits in Cloudfl
 
 ## What it does
 
-- Checks up to 40 sites every minute
-- Marks a site down after two failed checks in a row, so a single dropped request isn't reported as an outage
+- Checks up to 40 sites every minute, and marks one down after two failed checks in a row
 - Opens an incident when a site goes down and closes it when the site recovers
-- Shows current status, response time, daily history and uptime percentage
-- Includes a private panel at `/manage` for sites, incidents, maintenance and themes
-- Includes four themes, each a single HTML file
+- Shows current status, response time, daily history and uptime
+- Gives you a private manager at `/manage` with a live view of the page as you edit
+- Includes seven themes, your own branding, and custom CSS
+- Takes requests from visitors, with spam protection, and forwards them by email or webhook
 
 ## Install
 
-You need a free [Cloudflare account](https://dash.cloudflare.com/sign-up). Pick one of these methods.
+You need a free [Cloudflare account](https://dash.cloudflare.com/sign-up).
 
-### From the Cloudflare dashboard
+### One click
+
+1. Select the **Deploy to Cloudflare** button at the top of this page.
+2. Connect your GitHub or GitLab account. Cloudflare puts your own copy of Uplight there.
+3. Enter a password of at least 12 characters for `ADMIN_PASSWORD`. Keep the other defaults.
+4. Select the deploy button and wait for the build to finish.
+5. Open the `workers.dev` address you're given, add `/manage`, and sign in with that password.
+6. Add your sites.
+
+The first check can take a few minutes to show up.
+
+### From a fork
 
 1. Fork this repository.
 2. In the Cloudflare dashboard, open **Workers & Pages** and select **Create application**.
 3. Choose **GitHub**, then your fork. Create a Worker, not a Pages project. Pages can't run scheduled checks.
-4. Set the Worker name to `uplight`. It must match `name` in `wrangler.jsonc`.
-5. Leave the build command empty and keep the deploy command as `npx wrangler deploy`.
-6. Select **Save and Deploy**.
+4. Leave the build command empty and keep the deploy command as `npx wrangler deploy`.
+5. Deploy, then [set up sign-in](#set-up-sign-in).
 
 Every push to your main branch then deploys automatically.
 
@@ -54,15 +70,8 @@ cd uplight-open-status
 npm install
 npx wrangler login
 npm run deploy
+npx wrangler secret put ADMIN_PASSWORD
 ```
-
-### With the deploy button
-
-[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/TheDrDano/uplight-open-status)
-
-### After installing
-
-Open the `workers.dev` address that Cloudflare gives you. The page says "Waiting for the first check" until the first check runs, which can take a few minutes. The database is created by the first deploy, and its tables are created on first use.
 
 ## Set up sign-in
 
@@ -98,18 +107,97 @@ Never put the password in `wrangler.jsonc` or anywhere else in the repository.
 
 ## Manage your page
 
-Open `/manage` on your status page's address and sign in.
-
-![The sites tab at /manage](docs/manage.png)
+Open `/manage` on your status page's address and sign in. The live view beside the editor shows the real page, in desktop or phone size.
 
 | Tab | What you can do |
 | --- | --- |
 | Sites | Add, edit, reorder and remove sites. **Test now** checks an address before you save it. |
 | Incidents | Post updates for visitors, correct the details, or remove a false alarm. |
 | Maintenance | Announce planned work. The sites you pick aren't checked during that time, so it doesn't count as downtime. |
-| Look | Change the title, description, theme and time zone, with a preview of each theme. |
+| Requests | Read what visitors send, and choose where it's forwarded. |
+| Look | Change the theme, branding, time zone and CSS. The live view updates as you type, before you save. |
 
-Changes reach the public page within a minute. You don't need to deploy again.
+Changes reach visitors within a minute. You don't need to deploy again.
+
+## Themes
+
+Pick one on the **Look** tab. All of them fill the screen, work on phones, and share the same variables and branding. All but `panels` and `board`, which are always dark, follow the visitor's light or dark setting.
+
+| Theme | Best for |
+| --- | --- |
+| `standard` | Most pages. A clear summary, then a list with daily history. |
+| `split` | Making a statement. The status fills one side of the screen. |
+| `banner` | Customer-facing pages. The status comes first, in a full-width band. |
+| `compact` | Long lists. One line per site. |
+| `panels` | Dashboards. Dark, with a panel per site. |
+| `board` | A TV or wall display. Tiles fill the screen, and incidents are left out. |
+| `journal` | Pages where incident updates matter most. |
+
+| | |
+| --- | --- |
+| ![Standard](docs/themes/standard.png) | ![Split](docs/themes/split.png) |
+| ![Banner](docs/themes/banner.png) | ![Compact](docs/themes/compact.png) |
+| ![Panels](docs/themes/panels.png) | ![Board](docs/themes/board.png) |
+| ![Journal](docs/themes/journal.png) | |
+
+## Branding and custom CSS
+
+On the **Look** tab you can set your name, logo, brand color, website link and footer text, and hide the "Powered by Uplight" and Manage links.
+
+Without a logo, the page uses the Uplight icon in the browser tab. Its dot is green, amber or red to match your status.
+
+Custom CSS runs after the theme. These variables work in every theme, and the Look tab lists the current theme's value for each:
+
+| Variable | What it sets |
+| --- | --- |
+| `--bg` | Page background |
+| `--card` | Background of cards, tables and tiles |
+| `--ink` | Main text |
+| `--soft` | Secondary text |
+| `--line` | Borders and dividers |
+| `--accent` | Buttons and link underlines (the brand color sets this) |
+| `--on-accent` | Text on buttons |
+| `--up` | Up |
+| `--partial` | Partly down, or a day with some downtime |
+| `--down` | Down |
+| `--none` | Days with no data |
+| `--on-status` | Text on a status-colored background |
+| `--font` | Text font |
+| `--heading-font` | Heading font |
+| `--radius` | Corner rounding |
+| `--width` | Maximum content width |
+| `--bar-height` | Height of the daily history bars |
+
+```css
+:root {
+  --radius: 0;
+  --bar-height: 48px;
+}
+.headline { text-transform: uppercase; }
+```
+
+## Request form
+
+The **Submit a request** button opens a form where visitors can report a problem. Every request is saved on the **Requests** tab. To send them somewhere as well, open **Form and forwarding** there. You can also turn the form off.
+
+**By email.** This uses Cloudflare's email service, which is free for sending to your own verified addresses.
+
+1. In the Cloudflare dashboard, set up email for a domain you own.
+2. Add your address as a destination address, and confirm it from the email you receive.
+3. In **Form and forwarding**, enter that address under **To**, and an address on your domain under **From**.
+4. Select **Save and send a test**.
+
+**By webhook.** Paste an address from Discord, Slack, Zapier, Make, n8n or your own Worker. Each request arrives as JSON:
+
+```json
+{
+  "text": "A readable summary, for Slack",
+  "content": "The same summary, for Discord",
+  "request": { "id": 1, "about": "API", "email": "visitor@example.com", "message": "...", "sentAt": "2026-12-26T08:39:00.000Z" }
+}
+```
+
+Spam is limited by a hidden field that only bots fill in, a minimum time to complete the form, five requests per visitor every 15 minutes, and 200 a day in total.
 
 ## Set it up from a file instead
 
@@ -133,38 +221,24 @@ sites: [
 
 Redirects aren't followed, so a redirect counts as up. To check the page behind a redirect, use its final address.
 
-## Themes
-
-Pick a theme on the **Look** tab.
-
-| Theme | Best for |
-| --- | --- |
-| `standard` | Most sites. A list with daily history bars. Follows the visitor's light or dark setting. |
-| `compact` | Long lists. One line per site. Follows the visitor's light or dark setting. |
-| `panels` | Wall screens and dashboards. A dark grid with large uptime figures. |
-| `banner` | Customer-facing pages. The overall status comes first, in a full-width band. |
-
-| Standard | Compact |
-| --- | --- |
-| ![Standard theme](docs/standard.png) | ![Compact theme](docs/compact.png) |
-
-| Panels | Banner |
-| --- | --- |
-| ![Panels theme](docs/panels.png) | ![Banner theme](docs/banner.png) |
-
 ## Make a theme
 
-Copy a file in `themes/`, change it, add it to `themes/index.js`, and deploy. It then appears on the **Look** tab. Themes are plain HTML and CSS with three kinds of tag:
+Copy a file in `themes/`, change it, add it to `themes/index.js`, and deploy. It then appears on the **Look** tab. Themes are plain HTML and CSS with a few kinds of tag:
 
 ```html
 {{title}}                      a value, always escaped
 {{#sites}} ... {{/sites}}      repeat for each item, or show if a value is set
 {{^incidents}} ... {{/incidents}}   show if empty
+{{>footer}}                    a shared piece
 ```
+
+Shared pieces: `brand`, `maintenance`, `incidents` and `footer` for the page, and `siteName` and `days` inside `sites`. Use `footer` to keep the request button and links.
+
+Put every variable from [the list above](#branding-and-custom-css) in a `<style id="variables">` block, so that branding and custom CSS work in your theme too. `npm test` checks this for you.
 
 **Page:** `title`, `description`, `headline`, `updated`, `historyDays`, `status` (`up`, `partial`, `down`, `maintenance`, `pending` or `delayed`), and `isUp`, `isPartial`, `isDown`, `isMaintenance`, `isPending`, `isDelayed`
 
-**Each of `sites`:** `id`, `name`, `link`, `statusText`, `uptime`, `response`, `days`, `status` (`up`, `down`, `maintenance` or `pending`), and `isUp`, `isDown`, `isMaintenance`, `isPending`
+**Each of `sites`:** `id`, `name`, `link`, `statusText`, `uptime`, `period` (such as `90 days`), `response`, `days`, `status` (`up`, `down`, `maintenance` or `pending`), and `isUp`, `isDown`, `isMaintenance`, `isPending`
 
 **Each of a site's `days`:** `date`, `label`, `status` (`up`, `partial`, `down` or `none`). A day is `down` at 5% downtime or more.
 
@@ -185,10 +259,10 @@ The domain must be on your Cloudflare account. Open the Worker in the dashboard,
 | The page never leaves "Waiting for the first check" | Give a new deploy a few minutes. Then open the Worker in the dashboard, confirm it has a cron trigger, and check its logs. |
 | "Checks are delayed" | No check has finished in the last five minutes. Check the Worker's logs. |
 | The build fails with a permissions error for D1 | Give the build's API token D1 edit access, or deploy once from a terminal. |
-| The build fails because of the Worker name | Make the name in the dashboard match `name` in `wrangler.jsonc`. |
 | The deploy fails with a message starting `uplight.config.js:` | The rest of the message says which setting to fix. |
 | `/manage` says to set up sign-in first | Follow [Set up sign-in](#set-up-sign-in). |
 | `/manage` says "Sign-in blocked" | `ACCESS_AUD` is set, but Access isn't protecting the address you opened, or the tag is from another application. Compare both with the application in Zero Trust. |
+| A request says "Not forwarded" | The reason is shown beside it. For email, check that the To address is verified and the From domain is set up in Cloudflare. |
 | Visitors have to sign in to see the status page | The Access application covers the whole address. Set its path to `manage`. |
 | Edits to `uplight.config.js` do nothing | Something was saved at `/manage`, which now holds the settings. Make the change there. |
 | A working site shows as down | Its firewall may block automated requests. Allow the user agent `Uplight`, or list the status code it returns in `expect`. |

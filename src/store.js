@@ -14,6 +14,8 @@ export function ensureSchema(db) {
       db.prepare("CREATE TABLE IF NOT EXISTS updates (id INTEGER PRIMARY KEY, incident_id INTEGER NOT NULL, posted_at INTEGER NOT NULL, message TEXT NOT NULL)"),
       db.prepare("CREATE TABLE IF NOT EXISTS maintenance (id INTEGER PRIMARY KEY, title TEXT NOT NULL, details TEXT NOT NULL, starts_at INTEGER NOT NULL, ends_at INTEGER NOT NULL, site_ids TEXT NOT NULL)"),
       db.prepare("CREATE TABLE IF NOT EXISTS settings (id INTEGER PRIMARY KEY, data TEXT NOT NULL)"),
+      db.prepare("CREATE TABLE IF NOT EXISTS requests (id INTEGER PRIMARY KEY, created_at INTEGER NOT NULL, about TEXT NOT NULL, email TEXT NOT NULL, message TEXT NOT NULL, done INTEGER NOT NULL, problem TEXT NOT NULL)"),
+      db.prepare("CREATE TABLE IF NOT EXISTS assets (name TEXT PRIMARY KEY, type TEXT NOT NULL, data TEXT NOT NULL) WITHOUT ROWID"),
       db.prepare("CREATE TABLE IF NOT EXISTS logins (ip TEXT PRIMARY KEY, attempts INTEGER NOT NULL, since INTEGER NOT NULL) WITHOUT ROWID"),
     ])
     .catch((error) => {

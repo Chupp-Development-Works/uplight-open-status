@@ -2,6 +2,7 @@
 //   {{name}}               value, always HTML-escaped
 //   {{#name}}...{{/name}}  repeats for a list, or shows once if the value is set
 //   {{^name}}...{{/name}}  shows if the value is empty
+//   {{>name}}              includes a shared piece from partials.js
 const TAG = /\{\{\s*([#^/]?)\s*([\w.]+)\s*\}\}/g;
 const ESCAPES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 export const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (c) => ESCAPES[c]);
@@ -53,7 +54,15 @@ function render(nodes, scopes) {
   return out;
 }
 
-export function compile(source) {
-  const nodes = parse(source);
+function includePartials(source, partials, depth = 0) {
+  if (depth > 5) throw new Error("Theme error: a partial includes itself");
+  return source.replace(/\{\{>\s*(\w+)\s*\}\}/g, (_, name) => {
+    if (!Object.hasOwn(partials, name)) throw new Error(`Theme error: there is no partial called "${name}"`);
+    return includePartials(partials[name], partials, depth + 1);
+  });
+}
+
+export function compile(source, partials = {}) {
+  const nodes = parse(includePartials(source, partials));
   return (view) => render(nodes, [view]);
 }

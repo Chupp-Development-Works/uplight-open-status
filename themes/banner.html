@@ -3,66 +3,77 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="refresh" content="60">
 <title>{{title}}: {{headline}}</title>
+<!-- The answer first, in a full-width band. -->
+<style id="variables">
+  :root {
+    --bg: #ffffff;
+    --card: #ffffff;
+    --ink: #1c2333;
+    --soft: #59627a;
+    --line: #dfe3ea;
+    --accent: #1c2333;
+    --on-accent: #ffffff;
+    --up: #1f6149;
+    --partial: #a35000;
+    --down: #9b1f33;
+    --none: #d5dae3;
+    --on-status: #ffffff;
+    --font: system-ui, -apple-system, "Segoe UI", sans-serif;
+    --heading-font: system-ui, -apple-system, "Segoe UI", sans-serif;
+    --radius: 6px;
+    --width: 1040px;
+    --bar-height: 32px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #141821;
+      --card: #1b202b;
+      --ink: #eaedf4;
+      --soft: #a1a9bb;
+      --line: #2f3645;
+      --accent: #eaedf4;
+      --on-accent: #141821;
+      --up: #6cc7a1;
+      --partial: #e2b153;
+      --down: #f38b80;
+      --none: #394152;
+      --on-status: #10141b;
+    }
+  }
+</style>
 <style>
-  /* The answer first: a full-width band, a plain list, then incidents. */
-  :root { --ink: #1c2333; --soft: #5b6478; --line: #dfe3ea; --up: #1f5f4a; --partial: #8a5a00; --down: #a32920; --quiet: #46506a; }
-  * { box-sizing: border-box; }
-  body { margin: 0; background: #fff; color: var(--ink); font: 17px/1.55 system-ui, sans-serif; }
-  .wrap { max-width: 960px; margin: 0 auto; padding: 0 24px; }
-  .band { background: var(--quiet); color: #fff; padding: 28px 0 56px; }
-  .band.up { background: var(--up); } .band.partial, .band.delayed { background: var(--partial); } .band.down { background: var(--down); }
-  h1 { font-size: 1rem; margin: 0 0 56px; }
-  .headline { font-size: clamp(2.1rem, 6vw, 3.5rem); font-weight: 650; line-height: 1.1; letter-spacing: -.025em; margin: 0 0 12px; text-wrap: balance; }
-  p { margin: 0; } .soft { color: var(--soft); font-size: .94rem; }
-  h2 { font-size: 1.35rem; margin: 52px 0 12px; }
-  .list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr)); column-gap: 56px; }
-  .site { display: flex; justify-content: space-between; gap: 16px; padding: 14px 0; border-bottom: 1px solid var(--line); }
-  .name { font-weight: 600; overflow-wrap: anywhere; } a { color: inherit; }
-  .right { text-align: right; white-space: nowrap; }
-  .state.up { color: var(--up); } .state.down { color: var(--down); font-weight: 600; } .state.pending { color: var(--soft); }
-  .incident { display: grid; grid-template-columns: 200px 1fr; gap: 4px 32px; padding: 18px 0; border-bottom: 1px solid var(--line); }
-  .ongoing { color: var(--down); font-weight: 600; }
-  .state.maintenance { color: var(--soft); } .notice { border-bottom: 1px solid var(--line); padding: 18px 0; }
-  .text { white-space: pre-line; overflow-wrap: anywhere; } .update { margin-top: 10px; }
-  footer { padding: 48px 0; }
-  @media (max-width: 600px) { .incident { grid-template-columns: 1fr; } h1 { margin-bottom: 36px; } }
+  body { font-size: 17px; }
+  .band { background: var(--status); color: var(--on-status); padding: 28px 0 clamp(40px, 8vh, 88px); }
+  .band .wrap { display: flex; flex-direction: column; min-height: 34vh; }
+  h1 { font-size: 1.1rem; margin-bottom: 48px; }
+  .headline { font-size: clamp(2.4rem, 7vw, 4.4rem); font-weight: 650; line-height: 1.04; letter-spacing: -.03em; margin: auto 0 14px; text-wrap: balance; }
+  main { padding-block: 44px 56px; }
+  h2 { font-size: 1.45rem; margin-bottom: 8px; } .list + h2 { margin-top: 52px; }
+  .list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr)); column-gap: 56px; }
+  .site { padding: 16px 0; border-bottom: 1px solid var(--line); }
 </style>
 </head>
-<body>
-<div class="band {{status}}"><div class="wrap">
-  <h1>{{title}}</h1>
+<body class="{{status}}">
+<div class="band"><div class="wrap">
+  <h1>{{>brand}}</h1>
   <p class="headline">{{headline}}</p>
   <p>{{#updated}}Last checked {{updated}}{{/updated}}{{^updated}}{{description}}{{/updated}}</p>
 </div></div>
 <main class="wrap">
-  {{#maintenance}}
-  <div class="notice">
-    <span class="name">{{title}}</span>
-    <p class="soft">{{#active}}In progress until {{ends}}{{/active}}{{^active}}Scheduled for {{starts}} to {{ends}}{{/active}}{{#affects}}. Affects {{affects}}{{/affects}}</p>
-    {{#details}}<p class="text">{{details}}</p>{{/details}}
-  </div>
-  {{/maintenance}}
+  {{>maintenance}}
   <h2>Services</h2>
   <div class="list">
     {{#sites}}
     <div class="site">
-      <span class="name">{{#link}}<a href="{{link}}">{{name}}</a>{{/link}}{{^link}}{{name}}{{/link}}</span>
-      <span class="right"><span class="state {{status}}">{{statusText}}</span><br><span class="soft">{{uptime}}</span></span>
+      <div class="row"><span class="name">{{>siteName}}</span><span class="state {{status}}">{{statusText}}</span></div>
+      <p class="soft">{{uptime}} uptime over {{period}}</p>
     </div>
     {{/sites}}
   </div>
-  <p class="soft" style="margin-top:12px">Percentages are uptime over the last {{historyDays}} days.</p>
   <h2>Incidents</h2>
-  {{^incidents}}<p class="soft">None in the last {{historyDays}} days.</p>{{/incidents}}
-  {{#incidents}}
-  <div class="incident">
-    <span class="soft">{{started}}</span>
-    <div><span class="name">{{site}}</span><br><span class="{{#ongoing}}ongoing{{/ongoing}}">{{#ongoing}}Ongoing for {{duration}}{{/ongoing}}{{^ongoing}}Down for {{duration}}{{/ongoing}}</span><br><span class="soft">{{reason}}{{#ended}}. Resolved {{ended}}{{/ended}}</span>{{#updates}}<div class="update"><p class="text">{{message}}</p><p class="soft">{{time}}</p></div>{{/updates}}</div>
-  </div>
-  {{/incidents}}
-  <footer class="soft">Powered by Uplight</footer>
+  {{>incidents}}
 </main>
+{{>footer}}
 </body>
 </html>

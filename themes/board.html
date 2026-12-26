@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{title}}: {{headline}}</title>
+<!-- Tiles that fill the whole screen. Made for a TV or wall display. -->
+<style id="variables">
+  :root {
+    color-scheme: dark;
+    --bg: #101418;
+    --card: #1a2026;
+    --ink: #f0f3f5;
+    --soft: #a4afb8;
+    --line: #2b343c;
+    --accent: #dfe6ea;
+    --on-accent: #101418;
+    --up: #5fc08f;
+    --partial: #e6b34d;
+    --down: #f0786a;
+    --none: #38434c;
+    --on-status: #101418;
+    --font: system-ui, -apple-system, "Segoe UI", sans-serif;
+    --heading-font: system-ui, -apple-system, "Segoe UI", sans-serif;
+    --radius: 4px;
+    --width: none;
+    --bar-height: 14px;
+  }
+</style>
+<style>
+  header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 32px; padding: 20px 24px; }
+  h1 { font-size: 1.35rem; }
+  header .soft { white-space: nowrap; }
+  .headline { font-size: 1.35rem; font-weight: 600; color: var(--status); }
+  .notices { padding-inline: 16px; }
+  .tiles { flex: 1; display: flex; flex-wrap: wrap; gap: 10px; padding: 0 16px 16px; }
+  .tile { flex: 1 1 min(300px, 100%); min-height: 190px; background: var(--card); border-radius: var(--radius); padding: 22px; display: flex; flex-direction: column; border-top: 6px solid var(--none); }
+  .tile.up { border-color: var(--up); }
+  .tile.down { background: var(--down); border-color: var(--down); color: var(--on-status); }
+  .tile.down .soft, .tile.down .state { color: inherit; }
+  .tile .name { font-size: clamp(1.4rem, 2.2vw, 2.3rem); line-height: 1.15; }
+  .tile .state { font-size: 1.2rem; margin-bottom: auto; }
+  .tile .row { margin: 18px 0 8px; font-size: 1.05rem; } .days { gap: 1px; }
+  .tile.down .days { background: var(--card); padding: 2px; }
+  .foot { border: 0; } .foot-in { padding-block: 4px 16px; padding-inline: 24px; }
+</style>
+</head>
+<body class="{{status}}">
+<header>
+  <h1>{{>brand}}</h1>
+  <div><span class="headline">{{headline}}</span> {{#updated}}<span class="soft">Last checked {{updated}}</span>{{/updated}}</div>
+</header>
+<div class="notices">{{>maintenance}}</div>
+<main class="tiles">
+  {{#sites}}
+  <section class="tile {{status}}">
+    <p class="name">{{>siteName}}</p>
+    <p class="state {{status}}">{{statusText}}</p>
+    <div class="row soft"><span>{{uptime}}</span><span>{{response}}</span></div>
+    {{>days}}
+  </section>
+  {{/sites}}
+</main>
+{{>footer}}
+</body>
+</html>

@@ -3,68 +3,63 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="refresh" content="60">
 <title>{{title}}: {{headline}}</title>
+<!-- A dark dashboard with a panel per site. -->
+<style id="variables">
+  :root {
+    color-scheme: dark;
+    --bg: #181c24;
+    --card: #212733;
+    --ink: #edf0f5;
+    --soft: #a3acbb;
+    --line: #343d4c;
+    --accent: #8fb7f2;
+    --on-accent: #141820;
+    --up: #66c39c;
+    --partial: #e3b04c;
+    --down: #f48377;
+    --none: #3d4657;
+    --on-status: #141820;
+    --font: system-ui, -apple-system, "Segoe UI", sans-serif;
+    --heading-font: system-ui, -apple-system, "Segoe UI", sans-serif;
+    --radius: 6px;
+    --width: 1320px;
+    --bar-height: 24px;
+  }
+</style>
 <style>
-  /* Dark dashboard with a panel per site. Suits a wall screen. */
-  :root { color-scheme: dark; --bg: #1a1e27; --panel: #232935; --line: #343c4b; --ink: #edf0f5; --soft: #a0a9b8; --up: #6cc3a0; --partial: #e6b450; --down: #f27d72; --none: #3b4454; }
-  * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 system-ui, sans-serif; font-variant-numeric: tabular-nums; }
-  main { max-width: 1240px; margin: 0 auto; padding: 32px 24px 56px; }
-  header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 32px; margin-bottom: 28px; }
-  h1 { font-size: 1.5rem; margin: 0; } h2 { font-size: 1.1rem; margin: 40px 0 8px; } p { margin: 0; }
-  .soft { color: var(--soft); }
-  .overall { font-size: 1.1rem; font-weight: 600; }
-  .overall.up { color: var(--up); } .overall.down { color: var(--down); } .overall.partial, .overall.delayed { color: var(--partial); }
-  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); gap: 14px; }
-  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 18px; }
+  body { font-variant-numeric: tabular-nums; }
+  main { padding-block: 32px 48px; }
+  header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px 32px; margin-bottom: 28px; }
+  h1 { font-size: 1.5rem; } h2 { font-size: 1.2rem; margin: 40px 0 4px; }
+  .headline { font-size: 1.15rem; font-weight: 600; color: var(--status); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(290px, 100%), 1fr)); gap: 16px; }
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; }
   .panel.down { border-color: var(--down); }
-  .row { display: flex; justify-content: space-between; gap: 12px; }
-  .name { font-weight: 600; overflow-wrap: anywhere; } a { color: inherit; }
-  .state.up { color: var(--up); } .state.down { color: var(--down); font-weight: 600; } .state.pending { color: var(--soft); }
-  .uptime { font-size: 2.1rem; font-weight: 300; line-height: 1.2; margin: 14px 0 0; }
-  .days { display: flex; height: 22px; gap: 1px; margin-top: 16px; } .days i { flex: 1; background: var(--none); }
-  .days .up { background: var(--up); } .days .partial { background: var(--partial); } .days .down { background: var(--down); }
-  .incident { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 24px; padding: 12px 0; border-top: 1px solid var(--line); }
-  .ongoing { color: var(--down); }
-  .state.maintenance { color: var(--soft); } .notice { border: 1px solid var(--line); border-radius: 6px; padding: 14px 18px; margin-bottom: 14px; }
-  .text { white-space: pre-line; overflow-wrap: anywhere; } .update { flex-basis: 100%; margin-top: 6px; }
-  footer { margin-top: 40px; }
+  .uptime { font-size: 2.3rem; font-weight: 300; line-height: 1.2; margin-top: 16px; }
+  .panel .days { margin-top: 18px; gap: 1px; }
 </style>
 </head>
-<body>
-<main>
+<body class="{{status}}">
+<main class="wrap">
   <header>
-    <div><h1>{{title}}</h1><p class="soft">{{description}}</p></div>
-    <div><p class="overall {{status}}">{{headline}}</p>{{#updated}}<p class="soft">Last checked {{updated}}</p>{{/updated}}</div>
+    <div><h1>{{>brand}}</h1><p class="soft">{{description}}</p></div>
+    <div><p class="headline">{{headline}}</p>{{#updated}}<p class="soft">Last checked {{updated}}</p>{{/updated}}</div>
   </header>
-  {{#maintenance}}
-  <div class="notice">
-    <span class="name">{{title}}</span>
-    <p class="soft">{{#active}}In progress until {{ends}}{{/active}}{{^active}}Scheduled for {{starts}} to {{ends}}{{/active}}{{#affects}}. Affects {{affects}}{{/affects}}</p>
-    {{#details}}<p class="text">{{details}}</p>{{/details}}
-  </div>
-  {{/maintenance}}
+  {{>maintenance}}
   <div class="grid">
     {{#sites}}
     <section class="panel {{status}}">
-      <div class="row"><span class="name">{{#link}}<a href="{{link}}">{{name}}</a>{{/link}}{{^link}}{{name}}{{/link}}</span><span class="state {{status}}">{{statusText}}</span></div>
+      <div class="row"><span class="name">{{>siteName}}</span><span class="state {{status}}">{{statusText}}</span></div>
       <p class="uptime">{{uptime}}</p>
-      <div class="row soft"><span>{{historyDays}}-day uptime</span><span>{{response}}</span></div>
-      <div class="days" role="img" aria-label="{{uptime}} uptime over {{historyDays}} days">{{#days}}<i class="{{status}}" title="{{label}}"></i>{{/days}}</div>
+      <div class="row soft"><span>Uptime over {{period}}</span><span>{{response}}</span></div>
+      {{>days}}
     </section>
     {{/sites}}
   </div>
   <h2>Incidents</h2>
-  {{^incidents}}<p class="soft">None in the last {{historyDays}} days.</p>{{/incidents}}
-  {{#incidents}}
-  <div class="incident">
-    <span><span class="name">{{site}}</span> <span class="{{#ongoing}}ongoing{{/ongoing}}">{{#ongoing}}ongoing for {{duration}}{{/ongoing}}{{^ongoing}}down for {{duration}}{{/ongoing}}</span></span>
-    <span class="soft">{{reason}}. {{started}}{{#ended}} to {{ended}}{{/ended}}</span>
-    {{#updates}}<div class="update"><p class="text">{{message}}</p><p class="soft">{{time}}</p></div>{{/updates}}
-  </div>
-  {{/incidents}}
-  <footer class="soft">Powered by Uplight</footer>
+  {{>incidents}}
 </main>
+{{>footer}}
 </body>
 </html>

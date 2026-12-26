@@ -3,9 +3,11 @@ import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
 import { createSession, hasAccess, isSignedIn, passwordMatches } from "../src/auth.js";
 import { advance, applyResults, probeAll } from "../src/check.js";
-import { newSiteId, validateConfig } from "../src/config.js";
+import { DEFAULTS, newSiteId, requestsProblem, validateConfig } from "../src/config.js";
 import { DAY_MS } from "../src/store.js";
+import { renderStatus, textOn } from "../src/render.js";
 import { compile } from "../src/template.js";
+import { VARIABLES, variableDefaults } from "../src/variables.js";
 import { duration, fromInput, toInput } from "../src/time.js";
 import { html } from "../src/html.js";
 import { buildView, percent } from "../src/view.js";
@@ -14,7 +16,7 @@ const OK = { ok: true, ms: 20 };
 const BAD = { ok: false, ms: null, reason: "Timed out" };
 const NOW = Date.UTC(2026, 11, 26, 12);
 const site = (id, extra) => ({ id, name: id, url: "https://example.com/", ...extra });
-const view = (sites, data) => buildView({ title: "T", timezone: "UTC", sites }, { checkedAt: NOW, sites: {}, days: new Map(), incidents: [], updates: [], maintenance: [], ...data }, NOW);
+const view = (sites, data) => buildView({ ...DEFAULTS, title: "T", sites }, { checkedAt: NOW, sites: {}, days: new Map(), incidents: [], updates: [], maintenance: [], ...data }, NOW);
 
 test("one failure is ignored, two mark a site down from the first failure", () => {
   const up = advance(undefined, OK, 1).state;
@@ -62,6 +64,7 @@ test("history covers 90 days and ends today", () => {
   assert.equal(s.days.length, 90);
   assert.deepEqual(s.days.slice(-3).map((d) => d.status), ["none", "up", "down"]);
   assert.equal(s.uptime, "95%");
+  assert.equal(s.period, "2 days");
 });
 
 test("number formatting", () => {
@@ -89,17 +92,63 @@ test("bad configs are rejected", () => {
   assert.throws(check(Array.from({ length: 41 }, (_, i) => site(`s${i}`))), /limit is 40/);
 });
 
-test("every included theme renders with no tags left over", () => {
-  for (const file of readdirSync("themes").filter((f) => f.endsWith(".html"))) {
-    const html = compile(readFileSync(`themes/${file}`, "utf8"))(view([site("a")], {
+const themeFiles = readdirSync("themes").filter((f) => f.endsWith(".html"));
+const settings = { ...DEFAULTS, title: "T", footer: "Foot", sites: [site("a")] };
+
+test("every theme renders everything, with no tags left over", () => {
+  for (const file of themeFiles) {
+    const source = readFileSync(`themes/${file}`, "utf8");
+    const html = renderStatus({ standard: { source } }, settings, view([site("a")], {
       sites: { a: { status: "down", ms: null } },
       maintenance: [{ title: "Upgrade", details: "Soon", starts_at: NOW + 1, ends_at: NOW + 2, site_ids: '["a"]' }],
       updates: [{ incident_id: 7, posted_at: NOW, message: "Looking into it" }],
       incidents: [{ id: 7, site_id: "a", reason: "HTTP 500", started_at: NOW - 60_000, ended_at: null }],
     }));
     assert.doesNotMatch(html, /\{\{|undefined/, file);
-    for (const text of [/HTTP 500/, /Upgrade/, /Affects a/, /Looking into it/]) assert.match(html, text, file);
+    const expected = [/Upgrade/, /Affects a/, /Submit a request/, /href="\/manage"/, /Powered by Uplight/];
+    if (file !== "board.html") expected.push(/HTTP 500/, /Looking into it/); // The wall display leaves incidents out.
+    for (const text of expected) assert.match(html, text, file);
   }
+});
+
+test("every theme sets every variable", () => {
+  for (const file of themeFiles) {
+    const values = variableDefaults(readFileSync(`themes/${file}`, "utf8"));
+    for (const [name] of VARIABLES) assert.ok(values[name], `${file} is missing ${name}`);
+  }
+});
+
+test("text colors in every theme are readable", () => {
+  const lum = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)).reduce((t, c, i) => t + c * [0.2126, 0.7152, 0.0722][i], 0);
+  const contrast = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
+  for (const file of themeFiles) {
+    const source = readFileSync(`themes/${file}`, "utf8");
+    const light = variableDefaults(source);
+    const dark = { ...light };
+    for (const [, name, value] of (source.split("prefers-color-scheme")[1]?.split("</style>")[0] ?? "").matchAll(/(--[\w-]+): ([^;]+);/g)) dark[name] = value;
+    for (const v of [light, dark]) {
+      const pairs = [["--ink", "--bg"], ["--ink", "--card"], ["--soft", "--bg"], ["--soft", "--card"], ["--up", "--bg"], ["--down", "--bg"], ["--partial", "--bg"], ["--on-accent", "--accent"], ["--on-status", "--up"], ["--on-status", "--down"], ["--on-status", "--partial"], ["--on-status", "--soft"]];
+      for (const [a, b] of pairs) assert.ok(contrast(v[a], v[b]) >= 4.5, `${file} ${v === dark ? "dark" : "light"} ${a} on ${b}: ${contrast(v[a], v[b]).toFixed(2)}`);
+    }
+  }
+});
+
+test("brand color and custom CSS come after the theme", () => {
+  const source = readFileSync("themes/standard.html", "utf8");
+  const html = renderStatus({ standard: { source } }, { ...settings, accent: "#ffcc00", css: ".x{--a:'$&'}" }, view([site("a")], {}));
+  assert.ok(html.indexOf("--accent:#ffcc00;--on-accent:#000000") > html.indexOf('id="variables"'));
+  assert.ok(html.indexOf(".x{--a:'$&'}") > html.indexOf("--accent:#ffcc00"));
+  assert.equal(textOn("#1f4e8c"), "#ffffff");
+});
+
+test("branding and forwarding are checked", () => {
+  const check = (extra) => () => validateConfig({ title: "T", theme: "a", sites: [], ...extra }, { a: "" });
+  assert.throws(check({ css: "a{}</STYLE><script>" }), /style/);
+  assert.throws(check({ accent: "red" }), /brand color/);
+  assert.throws(check({ home: "javascript:alert(1)" }), /website/);
+  assert.equal(requestsProblem({ emailTo: "", emailFrom: "", webhook: "" }), null);
+  assert.match(requestsProblem({ emailTo: "a@b.co", emailFrom: "", webhook: "" }), /both/);
+  assert.match(requestsProblem({ emailTo: "a@b.co\nBcc: x@y.z", emailFrom: "c@d.co", webhook: "" }), /To address/);
 });
 
 test("sites in maintenance are not counted, and an open incident is closed", () => {

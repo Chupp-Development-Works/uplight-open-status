@@ -1,16 +1,21 @@
 import { clearAttempts, countAttempt, createSession, hasAccess, isSignedIn, MIN_PASSWORD_LENGTH, passwordMatches, sessionCookie } from "./auth.js";
 import { probe } from "./check.js";
-import { lookProblem, MAX_SITES, newSiteId, siteProblem } from "./config.js";
+import appJs from "./manage.client.js";
+import { lookProblem, MAX_SITES, newSiteId, requestsProblem, siteProblem } from "./config.js";
 import * as pages from "./manage-pages.js";
+import { forward } from "./notify.js";
 import { ensureSchema, loadSettings, saveSettings } from "./store.js";
 import { fromInput, toInput } from "./time.js";
+import { variableDefaults } from "./variables.js";
 
-const MAX_BODY_BYTES = 64 * 1024;
+const MAX_BODY_BYTES = 300 * 1024;
+const MAX_LOGO_BYTES = 200 * 1024;
+const LOGO_TYPES = ["image/png", "image/jpeg", "image/webp", "image/svg+xml"];
 
 const HEADERS = {
   "Content-Type": "text/html; charset=utf-8",
   "Cache-Control": "no-store",
-  "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+  "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline' https:; font-src https: data:; img-src 'self' https: data:; script-src 'self'; connect-src 'self'; frame-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
   "X-Content-Type-Options": "nosniff",
   // "same-origin" keeps the Origin header on form posts, which is checked below.
   "Referrer-Policy": "same-origin",
@@ -29,7 +34,7 @@ function readSite(form) {
   return site;
 }
 
-export async function handleManage(request, env, { access, defaults, themes, renderPublic, onChange }) {
+export async function handleManage(request, env, { access, defaults, themes, renderPreview, onChange }) {
   const url = new URL(request.url);
   const password = env.ADMIN_PASSWORD ?? "";
   const useAccess = Boolean(env.ACCESS_AUD);
@@ -71,8 +76,17 @@ export async function handleManage(request, env, { access, defaults, themes, ren
     if (section === "login") return redirect("/manage");
   }
 
+  if (section === "app.js") return new Response(appJs, { headers: { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } });
+  if (section === "preview") {
+    const changes = isPost ? readLook(form) : {};
+    // Half-typed values are left out, so the view never breaks while editing.
+    if (isPost && lookProblem(changes, themes)) return new Response(lookProblem(changes, themes), { status: 422 });
+    return new Response(await renderPreview(changes), { headers: { ...HEADERS } });
+  }
+
   const settings = await loadSettings(db, defaults);
-  const ctx = { settings, account: useAccess ? await accessEmail(access) : null, message: url.searchParams.get("message") };
+  const { waiting } = await db.prepare("SELECT COUNT(*) AS waiting FROM requests WHERE done = 0").first();
+  const ctx = { waiting, settings, account: useAccess ? await accessEmail(access) : null, message: url.searchParams.get("message") };
   const route = { db, now, isPost, form, settings, ctx, id, action, subId, subAction, themes };
   const save = async (changes) => {
     await saveSettings(db, { ...settings, ...changes });
@@ -84,9 +98,7 @@ export async function handleManage(request, env, { access, defaults, themes, ren
   else if (section === "look" && !id) response = await look(route, save);
   else if (section === "incidents") response = await incidents(route);
   else if (section === "maintenance") response = await maintenance(route);
-  else if (section === "preview" && !isPost && Object.hasOwn(themes, id ?? "")) {
-    return new Response(await renderPublic(id), { headers: { "Content-Type": HEADERS["Content-Type"], "Cache-Control": "no-store" } });
-  }
+  else if (section === "requests") response = await requests({ ...route, env }, save);
   if (isPost) onChange();
   return response ?? send(pages.notFoundPage(ctx), 404);
 }
@@ -138,14 +150,74 @@ async function sites({ settings, ctx, isPost, form, id, action }, save) {
   return redirect("/manage", "saved");
 }
 
-async function look({ settings, ctx, isPost, form, themes }, save) {
-  const names = Object.keys(themes);
-  if (!isPost) return send(pages.lookPage(ctx, settings, names));
-  const values = Object.fromEntries(["title", "description", "theme", "timezone"].map((name) => [name, text(form, name)]));
-  const problem = lookProblem(values, themes);
-  if (problem) return send(pages.lookPage({ ...ctx, problem }, values, names), 400);
+function readLook(form) {
+  return {
+    title: text(form, "title"),
+    description: text(form, "description"),
+    theme: text(form, "theme"),
+    timezone: text(form, "timezone"),
+    accent: form.has("useAccent") ? text(form, "accent") : "",
+    home: text(form, "home"),
+    footer: text(form, "footer"),
+    poweredBy: form.has("poweredBy"),
+    manageLink: form.has("manageLink"),
+    css: text(form, "css"),
+    ...(form.has("removeLogo") && { logo: null }),
+  };
+}
+
+async function look({ db, now, settings, ctx, isPost, form, themes }, save) {
+  const list = Object.entries(themes).map(([id, { source, about }]) => ({ id, about, values: variableDefaults(source) }));
+  if (!isPost) return send(pages.lookPage(ctx, settings, list));
+
+  const values = readLook(form);
+  const file = form.get("logo");
+  const hasFile = typeof file === "object" && file?.size > 0;
+  const problem =
+    lookProblem(values, themes) ??
+    (hasFile && !LOGO_TYPES.includes(file.type) ? "The logo must be a PNG, JPEG, WebP or SVG." : null) ??
+    (hasFile && file.size > MAX_LOGO_BYTES ? "Keep the logo under 200 KB." : null);
+  if (problem) return send(pages.lookPage({ ...ctx, problem }, { ...settings, ...values, logo: settings.logo }, list), 400);
+  if (hasFile) {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    let binary = "";
+    for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
+    await db.prepare("INSERT INTO assets (name, type, data) VALUES ('logo', ?1, ?2) ON CONFLICT (name) DO UPDATE SET type = ?1, data = ?2").bind(file.type, btoa(binary)).run();
+    values.logo = now;
+  } else if (form.has("removeLogo")) {
+    await db.prepare("DELETE FROM assets WHERE name = 'logo'").run();
+  }
   await save(values);
   return redirect("/manage/look", "saved");
+}
+
+async function requests({ db, env, settings, ctx, isPost, form, id, action }, save) {
+  if (action) return null;
+  if (!id) {
+    if (isPost) return null;
+    const { results } = await db.prepare("SELECT * FROM requests ORDER BY done, id DESC LIMIT 100").all();
+    return send(pages.requestsPage(ctx, results));
+  }
+  if (id === "settings") {
+    if (!isPost) return send(pages.requestSettingsPage(ctx, settings.requests));
+    const values = { open: form.has("open"), emailTo: text(form, "emailTo"), emailFrom: text(form, "emailFrom"), webhook: text(form, "webhook") };
+    const problem = requestsProblem(values);
+    if (problem) return send(pages.requestSettingsPage({ ...ctx, problem }, values), 400);
+    await save({ requests: values });
+    if (text(form, "action") !== "test") return redirect("/manage/requests/settings", "saved");
+    const saved = { ...ctx, settings: { ...settings, requests: values } };
+    if (!values.emailTo && !values.webhook) return send(pages.requestSettingsPage({ ...saved, problem: "Saved. Add an email or a webhook to send a test." }, values), 400);
+    const problems = await forward(env, saved.settings, { id: 0, about: "a test", email: "", message: "This is a test from your status page. Forwarding works.", sentAt: new Date().toISOString() });
+    return problems.length
+      ? send(pages.requestSettingsPage({ ...saved, problem: `Saved, but the test failed. ${problems.join(" ")}` }, values), 502)
+      : redirect("/manage/requests/settings", "sent");
+  }
+  if (!isPost) return null;
+  const choice = text(form, "action");
+  if (choice === "remove") await db.prepare("DELETE FROM requests WHERE id = ?").bind(id).run();
+  else if (choice === "done" || choice === "reopen") await db.prepare("UPDATE requests SET done = ? WHERE id = ?").bind(choice === "done" ? 1 : 0, id).run();
+  else return null;
+  return redirect("/manage/requests", { remove: "removed", done: "done", reopen: "reopened" }[choice]);
 }
 
 async function incidents({ db, now, settings, ctx, isPost, form, id, action, subId, subAction }) {

@@ -3,79 +3,78 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="refresh" content="60">
 <title>{{title}}: {{headline}}</title>
-<style>
-  :root { --bg: #eef3f4; --card: #fff; --ink: #16292e; --soft: #567077; --line: #d6e0e2; --up: #1c8a6a; --partial: #d9930d; --down: #c93a2b; --none: #cfdadd; }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg: #10191c; --card: #182428; --ink: #e6eff1; --soft: #93abb1; --line: #2a3a3f; --up: #3fb890; --partial: #e8ac3a; --down: #f0705f; --none: #34474d; }
+<!-- A clear summary, then a list with daily history. -->
+<style id="variables">
+  :root {
+    --bg: #f3f5f7;
+    --card: #ffffff;
+    --ink: #18222f;
+    --soft: #566274;
+    --line: #dbe0e7;
+    --accent: #1f4e8c;
+    --on-accent: #ffffff;
+    --up: #1d7a55;
+    --partial: #96650a;
+    --down: #bd3427;
+    --none: #cfd6de;
+    --on-status: #ffffff;
+    --font: system-ui, -apple-system, "Segoe UI", sans-serif;
+    --heading-font: system-ui, -apple-system, "Segoe UI", sans-serif;
+    --radius: 8px;
+    --width: 800px;
+    --bar-height: 32px;
   }
-  .state.maintenance { color: var(--soft); } .notice { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 20px; margin-bottom: 16px; }
-  .text { white-space: pre-line; overflow-wrap: anywhere; } .update { margin-top: 8px; }
-  .card:empty { display: none; }
-  * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 system-ui, sans-serif; }
-  main { max-width: 760px; margin: 0 auto; padding: 48px 20px 64px; }
-  h1 { font-size: 1.1rem; margin: 0; }
-  h2 { font-size: 1.1rem; margin: 48px 0 12px; }
-  p { margin: 0; }
-  .soft { color: var(--soft); font-size: .9rem; }
-  .headline { margin: 32px 0; padding-left: 18px; border-left: 6px solid var(--none); }
-  .headline strong { display: block; font-size: clamp(1.7rem, 6vw, 2.6rem); line-height: 1.15; letter-spacing: -.02em; text-wrap: balance; }
-  .headline.up { border-color: var(--up); } .headline.down { border-color: var(--down); }
-  .headline.partial, .headline.delayed { border-color: var(--partial); }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
-  .site { padding: 18px 20px; } .site + .site { border-top: 1px solid var(--line); }
-  .row { display: flex; justify-content: space-between; gap: 16px; }
-  .name { font-weight: 600; overflow-wrap: anywhere; } a { color: inherit; }
-  .state { font-weight: 600; white-space: nowrap; } .state.up { color: var(--up); } .state.down { color: var(--down); } .state.pending { color: var(--soft); }
-  .days { display: flex; gap: 2px; height: 30px; margin: 12px 0 6px; }
-  .days i { flex: 1; border-radius: 1px; background: var(--none); }
-  .days .up { background: var(--up); } .days .partial { background: var(--partial); } .days .down { background: var(--down); }
-  @media (max-width: 600px) { .days { gap: 1px; } }
-  .incident { padding: 14px 20px; } .incident + .incident { border-top: 1px solid var(--line); }
-  footer { margin-top: 48px; }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #12171e;
+      --card: #1a212b;
+      --ink: #e8ecf2;
+      --soft: #9aa6b6;
+      --line: #2c3643;
+      --accent: #8ab4f0;
+      --on-accent: #0f141a;
+      --up: #4fbd8d;
+      --partial: #dba23d;
+      --down: #f07c6e;
+      --none: #36414f;
+      --on-status: #0f141a;
+    }
+  }
+</style>
+<style>
+  main { padding-block: clamp(28px, 6vh, 64px) 56px; }
+  h1 { font-size: 1.15rem; }
+  .summary { margin: clamp(28px, 6vh, 56px) 0 28px; }
+  .headline { font-size: clamp(2rem, 5.5vw, 3rem); font-weight: 650; line-height: 1.12; letter-spacing: -.025em; text-wrap: balance; }
+  .headline::before { content: ""; display: inline-block; width: .5em; height: .5em; margin-right: .35em; border-radius: 50%; background: var(--status); vertical-align: .1em; }
+  .list { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); }
+  .site { padding: 20px 24px; } .site + .site { border-top: 1px solid var(--line); }
+  .site .days { margin: 12px 0 8px; }
+  h2 { font-size: 1.3rem; margin: 48px 0 4px; }
 </style>
 </head>
-<body>
-<main>
-  <h1>{{title}}</h1>
+<body class="{{status}}">
+<main class="wrap">
+  <h1>{{>brand}}</h1>
   <p class="soft">{{description}}</p>
-  <div class="headline {{status}}">
-    <strong>{{headline}}</strong>
-    {{#updated}}<span class="soft">Last checked {{updated}}</span>{{/updated}}
+  <div class="summary">
+    <p class="headline">{{headline}}</p>
+    {{#updated}}<p class="soft">Last checked {{updated}}</p>{{/updated}}
   </div>
-
-  {{#maintenance}}
-  <div class="notice">
-    <span class="name">{{title}}</span>
-    <p class="soft">{{#active}}In progress until {{ends}}{{/active}}{{^active}}Scheduled for {{starts}} to {{ends}}{{/active}}{{#affects}}. Affects {{affects}}{{/affects}}</p>
-    {{#details}}<p class="text">{{details}}</p>{{/details}}
-  </div>
-  {{/maintenance}}
-  <div class="card">
+  {{>maintenance}}
+  <div class="list">
     {{#sites}}
     <div class="site">
-      <div class="row">
-        <span class="name">{{#link}}<a href="{{link}}">{{name}}</a>{{/link}}{{^link}}{{name}}{{/link}}</span>
-        <span class="state {{status}}">{{statusText}}</span>
-      </div>
-      <div class="days" role="img" aria-label="{{uptime}} uptime over {{historyDays}} days">{{#days}}<i class="{{status}}" title="{{label}}"></i>{{/days}}</div>
-      <div class="row soft"><span>{{historyDays}} days: {{uptime}}</span><span>{{response}}</span></div>
+      <div class="row"><span class="name">{{>siteName}}</span><span class="state {{status}}">{{statusText}}</span></div>
+      {{>days}}
+      <div class="row soft"><span>{{uptime}} over {{period}}</span><span>{{response}}</span></div>
     </div>
     {{/sites}}
   </div>
-
   <h2>Incidents</h2>
-  {{^incidents}}<p class="soft">None in the last {{historyDays}} days.</p>{{/incidents}}
-  <div class="card">{{#incidents}}
-    <div class="incident">
-      <div class="row"><span class="name">{{site}}</span><span class="state {{#ongoing}}down{{/ongoing}}">{{#ongoing}}Ongoing, {{/ongoing}}{{duration}}</span></div>
-      <p class="soft">{{reason}}. {{started}}{{#ended}} to {{ended}}{{/ended}}</p>
-      {{#updates}}<div class="update"><p class="text">{{message}}</p><p class="soft">{{time}}</p></div>{{/updates}}
-    </div>
-    {{/incidents}}</div>
-  <footer class="soft">Powered by Uplight</footer>
+  {{>incidents}}
 </main>
+{{>footer}}
 </body>
 </html>

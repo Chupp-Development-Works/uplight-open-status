@@ -6,5 +6,9 @@
   "triggers": { "crons": ["* * * * *"] },
   // No database_id on purpose: Wrangler creates the database on first deploy.
   "d1_databases": [{ "binding": "DB", "database_name": "uplight" }],
+  // Sends requests from the form to addresses you've verified in Cloudflare.
+  "send_email": [{ "name": "EMAIL" }],
+  // Browser code, served as it is instead of being bundled into the Worker.
+  "rules": [{ "type": "Text", "globs": ["**/*.client.js"], "fallthrough": true }],
   "observability": { "enabled": true }
 }

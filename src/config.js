@@ -4,6 +4,24 @@ import { isTimezone } from "./time.js";
 export const MAX_SITES = 40;
 export const METHODS = ["GET", "HEAD", "POST"];
 
+const MAX_CSS = 20_000;
+
+export const DEFAULTS = {
+  description: "",
+  timezone: "UTC",
+  theme: "standard",
+  accent: "", // A color like "#1f4e8c". Empty uses the theme's own.
+  home: "", // Where your name and logo link to.
+  footer: "",
+  poweredBy: true,
+  manageLink: true,
+  css: "",
+  logo: null, // Set by uploading one at /manage.
+  requests: { open: true, emailTo: "", emailFrom: "", webhook: "" },
+};
+
+export const isEmail = (value) => value.length <= 200 && /^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]+$/.test(value);
+
 const isHttpUrl = (value) => {
   try {
     return ["http:", "https:"].includes(new URL(value).protocol);
@@ -26,12 +44,26 @@ export function siteProblem(site) {
   return null;
 }
 
-export function lookProblem({ title, description, theme, timezone }, themes) {
+export function lookProblem({ title, description, theme, timezone, accent, home, footer, css }, themes) {
   if (!title) return "Enter a title.";
   if (title.length > 80) return "Keep the title under 80 characters.";
   if (description && description.length > 300) return "Keep the description under 300 characters.";
   if (!Object.hasOwn(themes, theme)) return `There is no theme called "${theme}".`;
   if (!isTimezone(timezone)) return `"${timezone}" is not a time zone.`;
+  if (accent && !/^#[0-9a-f]{6}$/i.test(accent)) return "The brand color must look like #1f4e8c.";
+  if (home && !isHttpUrl(home)) return "Your website must start with https:// or http://.";
+  if (footer.length > 300) return "Keep the footer text under 300 characters.";
+  if (css.length > MAX_CSS) return `Keep the custom CSS under ${MAX_CSS} characters.`;
+  // Would end the style tag early and turn the rest into HTML.
+  if (/<\/style/i.test(css)) return "Custom CSS can't contain </style>.";
+  return null;
+}
+
+export function requestsProblem({ emailTo, emailFrom, webhook }) {
+  if (emailTo && !isEmail(emailTo)) return "Check the To address.";
+  if (emailFrom && !isEmail(emailFrom)) return "Check the From address.";
+  if (Boolean(emailTo) !== Boolean(emailFrom)) return "Email needs both a To and a From address.";
+  if (webhook && !isHttpUrl(webhook)) return "The webhook must start with https:// or http://.";
   return null;
 }
 
@@ -40,8 +72,8 @@ export function validateConfig(config, themes) {
   const fail = (message) => {
     throw new Error(`uplight.config.js: ${message}`);
   };
-  const settings = { description: "", timezone: "UTC", ...config };
-  const problem = lookProblem(settings, themes);
+  const settings = { ...DEFAULTS, ...config, requests: { ...DEFAULTS.requests, ...config.requests } };
+  const problem = lookProblem(settings, themes) ?? requestsProblem(settings.requests);
   if (problem) fail(problem);
   if (!Array.isArray(settings.sites)) fail("sites must be a list");
   if (settings.sites.length > MAX_SITES) fail(`${settings.sites.length} sites listed, the limit is ${MAX_SITES}`);

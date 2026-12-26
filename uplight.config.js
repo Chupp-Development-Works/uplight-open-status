@@ -4,7 +4,7 @@
 export default {
   title: "Example Status",
   description: "Live status for our websites and services.",
-  theme: "standard", // standard, compact, panels or banner
+  theme: "standard", // standard, split, banner, compact, panels, board or journal
   timezone: "UTC", // For example "America/Chicago"
 
   // Up to 40 sites. History is stored under `id`, so rename `name` freely

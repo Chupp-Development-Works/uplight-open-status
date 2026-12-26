@@ -2,23 +2,17 @@ import themes from "../themes/index.js";
 import userConfig from "../uplight.config.js";
 import { applyResults, probeAll } from "./check.js";
 import { validateConfig } from "./config.js";
+import { uplightIcon } from "./icon.js";
 import { handleManage } from "./manage.js";
-import { DAY_MS, ensureSchema, loadForCheck, loadForPage, saveCheck } from "./store.js";
-import { compile } from "./template.js";
+import { renderStatus } from "./render.js";
+import { handleRequest } from "./requests.js";
+import { DAY_MS, ensureSchema, loadForCheck, loadForPage, loadSettings, saveCheck } from "./store.js";
 import { buildView } from "./view.js";
 
 const defaults = validateConfig(userConfig, themes);
 
 const PAGE_CACHE_MS = 15_000;
 let page = { html: "", builtAt: 0 };
-
-const compiled = new Map();
-function renderTheme(name, view) {
-  // A theme can be deleted from the code while it's still the saved choice.
-  const key = Object.hasOwn(themes, name) ? name : Object.keys(themes)[0];
-  if (!compiled.has(key)) compiled.set(key, compile(themes[key]));
-  return compiled.get(key)(view);
-}
 
 async function runChecks(db, at) {
   await ensureSchema(db);
@@ -32,19 +26,34 @@ async function runChecks(db, at) {
   await saveCheck(db, { at, day, ...applyResults(before, results, paused, at) });
 }
 
-async function renderPublic(db, now, theme) {
+// `changes` are unsaved settings, for the live view at /manage.
+async function renderPublic(db, now, changes) {
   const data = await loadForPage(db, now, defaults);
-  return renderTheme(theme ?? data.settings.theme, buildView(data.settings, data, now));
+  const settings = { ...data.settings, ...changes };
+  return renderStatus(themes, settings, buildView(settings, data, now), { preview: Boolean(changes) });
 }
 
 async function getPage(db) {
   const now = Date.now();
   // Keeps a rush of visitors during an outage from rebuilding the page each time.
   if (now - page.builtAt > PAGE_CACHE_MS) {
-    await ensureSchema(db);
     page = { html: await renderPublic(db, now), builtAt: now };
   }
   return page.html;
+}
+
+async function serveLogo(db) {
+  const logo = await db.prepare("SELECT type, data FROM assets WHERE name = 'logo'").first();
+  if (!logo) return new Response("Not found", { status: 404 });
+  return new Response(Uint8Array.from(atob(logo.data), (c) => c.charCodeAt(0)), {
+    headers: {
+      "Content-Type": logo.type,
+      "Cache-Control": "public, max-age=31536000, immutable", // The address changes with each upload.
+      "X-Content-Type-Options": "nosniff",
+      // An SVG can hold scripts. This stops them if someone opens it directly.
+      "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+    },
+  });
 }
 
 export default {
@@ -59,16 +68,25 @@ export default {
         access: ctx.access,
         defaults,
         themes,
-        renderPublic: (theme) => renderPublic(env.DB, Date.now(), theme),
+        renderPreview: (changes) => renderPublic(env.DB, Date.now(), changes),
         onChange: () => {
           page.builtAt = 0;
         },
       });
     }
-    if (pathname !== "/") return new Response("Not found", { status: 404 });
+    if (pathname === "/request") {
+      await ensureSchema(env.DB);
+      return handleRequest(request, env, ctx, { settings: await loadSettings(env.DB, defaults), themes });
+    }
+    if (pathname === "/favicon.ico") {
+      return new Response(uplightIcon("up"), { headers: { "Content-Type": "image/svg+xml", "Cache-Control": "public, max-age=86400" } });
+    }
+    if (pathname !== "/" && pathname !== "/brand/logo") return new Response("Not found", { status: 404 });
     if (request.method !== "GET" && request.method !== "HEAD") {
       return new Response("Method not allowed", { status: 405, headers: { Allow: "GET, HEAD" } });
     }
+    await ensureSchema(env.DB);
+    if (pathname === "/brand/logo") return serveLogo(env.DB);
     return new Response(await getPage(env.DB), {
       headers: {
         "Content-Type": "text/html; charset=utf-8",

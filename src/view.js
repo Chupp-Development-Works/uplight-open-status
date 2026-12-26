@@ -32,6 +32,17 @@ function overallStatus(sites, checkedAt, now) {
 
 const flags = (status, names) => Object.fromEntries(names.map((n) => [`is${n[0].toUpperCase()}${n.slice(1)}`, n === status]));
 
+export const buildBrand = (settings) => ({
+  title: settings.title,
+  description: settings.description,
+  logo: settings.logo ? `/brand/logo?v=${settings.logo}` : "",
+  home: settings.home,
+  footer: settings.footer,
+  poweredBy: settings.poweredBy,
+  manageLink: settings.manageLink,
+  requestsOpen: settings.requests.open,
+});
+
 export function buildView(settings, data, now) {
   const time = (ms) => formatTime(ms, settings.timezone);
   const today = Math.floor(now / DAY_MS);
@@ -53,6 +64,9 @@ export function buildView(settings, data, now) {
       const dayStatus = counts[1] === 0 ? "up" : counts[1] / counts[0] >= BAD_DAY ? "down" : "partial";
       return { date, status: dayStatus, label: `${date}: ${percent(counts[0], counts[1])} uptime` };
     });
+    // A new site shouldn't claim 90 days of uptime on its first day.
+    const first = days.findIndex((d) => d.status !== "none");
+    const covered = first < 0 ? HISTORY_DAYS : HISTORY_DAYS - first;
     return {
       id: site.id,
       name: site.name,
@@ -61,6 +75,7 @@ export function buildView(settings, data, now) {
       statusText: SITE_TEXT[status],
       ...flags(status, ["up", "down", "maintenance", "pending"]),
       uptime: total ? percent(total, down) : "No data",
+      period: covered === 1 ? "1 day" : `${covered} days`,
       response: status === "up" && state.ms !== null ? `${state.ms} ms` : "",
       days,
     };
@@ -92,8 +107,7 @@ export function buildView(settings, data, now) {
 
   const status = overallStatus(sites, data.checkedAt, now);
   return {
-    title: settings.title,
-    description: settings.description,
+    ...buildBrand(settings),
     status,
     headline: HEADLINES[status],
     ...flags(status, Object.keys(HEADLINES)),
