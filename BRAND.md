@@ -11,3 +11,9 @@ The Uplight name and the Uplight icon (`docs/icon.svg`, and the drawing in `src/
 If you publish your own modified version of Uplight, give it a different name and icon.
 
 To ask, [open an issue](https://github.com/TheDrDano/uplight-open-status/issues).
+
+## Cloudflare
+
+The manager shows Cloudflare's cloud beside your account when you sign in through Cloudflare. The file is `src/third-party/cloudflare-cloud.png`.
+
+Cloudflare and the Cloudflare logo are trademarks and/or registered trademarks of Cloudflare, Inc. in the United States and other jurisdictions. They aren't covered by Uplight's license. Uplight isn't affiliated with, endorsed by or sponsored by Cloudflare. If you publish your own version, check [Cloudflare's trademark guidelines](https://www.cloudflare.com/trademark/) first.

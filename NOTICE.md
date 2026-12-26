@@ -7,4 +7,5 @@ This program is free software: you can redistribute it and/or modify it under th
 Not covered by that license:
 
 - The Uplight name and icon. See [BRAND.md](BRAND.md).
+- The Cloudflare logo in `src/third-party`, which belongs to Cloudflare, Inc. See [BRAND.md](BRAND.md).
 - The fonts in `src/fonts`, which are under the SIL Open Font License. See [OFL.txt](src/fonts/OFL.txt).

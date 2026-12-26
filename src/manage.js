@@ -1,5 +1,6 @@
 import { clearAttempts, countAttempt, createSession, hasAccess, isSignedIn, MIN_PASSWORD_LENGTH, passwordMatches, sessionCookie } from "./auth.js";
 import { probe } from "./check.js";
+import cloudflareCloud from "./third-party/cloudflare-cloud.png";
 import appJs from "./manage.client.js";
 import { LEAD_DAYS, lookProblem, MAX_SITES, newSiteId, requestsProblem, siteProblem } from "./config.js";
 import * as pages from "./manage-pages.js";
@@ -78,6 +79,7 @@ export async function handleManage(request, env, { access, defaults, themes, ren
   }
 
   if (section === "app.js") return new Response(appJs, { headers: { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } });
+  if (section === "cloudflare.png") return new Response(cloudflareCloud, { headers: { "Content-Type": "image/png", "Cache-Control": "private, max-age=86400" } });
   if (section === "logo") return serveLogo();
   if (section === "preview") {
     const changes = isPost ? readLook(form) : {};

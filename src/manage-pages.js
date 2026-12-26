@@ -36,7 +36,7 @@ const CSS = html`<style>${raw(FONT_CSS)}
   nav a[aria-current] { background: #ffffff1a; color: #fff; font-weight: 600; } .count { background: #52cf9b; color: #08110d; border-radius: 99px; padding: 0 8px; font-size: .875rem; line-height: 1.5; font-weight: 600; align-self: center; }
   .side-end { margin-top: auto; display: grid; gap: 4px; } .side-end > a { color: #fff; padding: 0 12px 10px; text-decoration-color: #ffffff66; }
   .me { margin: 0; position: relative; min-width: 0; } .me summary { list-style: none; display: flex; align-items: center; gap: 11px; padding: 8px 10px; border-radius: 8px; margin: 0; color: #fff; font-weight: 500; } .me summary::-webkit-details-marker { display: none; } .me summary:hover, .me[open] summary { background: #ffffff14; }
-  .face { width: 34px; height: 34px; border-radius: 50%; background: #52cf9b; color: #08110d; display: grid; place-items: center; font-weight: 700; flex: none; } .face svg { width: 22px; height: 22px; fill: currentColor; } .face img { width: 100%; height: 100%; border-radius: 50%; }
+  .face { width: 34px; height: 34px; border-radius: 50%; background: #52cf9b; color: #08110d; display: grid; place-items: center; font-weight: 700; flex: none; } .face svg { width: 22px; height: 22px; fill: currentColor; } .face img { width: 100%; height: 100%; border-radius: 50%; } .face:has(.cf) { background: #fff; } .face .cf { width: 25px; height: auto; border-radius: 0; }
   .me .who-am-i { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .menu { position: absolute; bottom: calc(100% + 8px); left: 0; width: max-content; min-width: 100%; max-width: min(340px, 80vw); background: var(--card); color: var(--ink); border-radius: 10px; padding: 16px; z-index: 5; box-shadow: 0 12px 40px #0006; } .menu p { overflow-wrap: anywhere; }
   .center { position: relative; min-width: 0; min-height: 0; } main { height: 100%; overflow: auto; padding: 32px clamp(20px, 3vw, 48px) 0; } .has-view main { padding-right: clamp(62px, 5vw, 80px); } main > * { max-width: 1320px; margin-inline: auto; } main::after { content: ""; display: block; height: 48px; }
@@ -116,9 +116,9 @@ const problemNote = (problem) => problem && html`<p class="note bad" role="alert
 // Cloudflare Access covers the rest of the site.
 const iconFor = (settings) => (settings.logo ? `/manage/logo?v=${settings.logo}` : `data:image/svg+xml,${encodeURIComponent(uplightIcon("up"))}`);
 
-// The round button shows how you signed in: a cloud for Cloudflare, the Uplight
-// icon for the password. The cloud is a generic one, not Cloudflare's logo.
-const CLOUD = html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 19a5 5 0 0 1-.6-9.960 6.500 6.500 0 0 1 12.300 1.700A4.200 4.200 0 0 1 18 19z"/></svg>`;
+// The round button shows how you signed in: Cloudflare's cloud, or the Uplight
+// icon for the password. Cloudflare's logo is theirs. See BRAND.md.
+const CLOUDFLARE = html`<img class="cf" src="/manage/cloudflare.png" alt="">`;
 const UPLIGHT = html`<img src="data:image/svg+xml,${encodeURIComponent(uplightIcon("up"))}" alt="">`;
 
 const BELL = html`<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2a4 4 0 0 0-4 4c0 3.500-1.500 5-1.500 5h11S12 9.500 12 6a4 4 0 0 0-4-4zM6.500 13.500a1.600 1.600 0 0 0 3 0"/></svg>`;
@@ -131,7 +131,7 @@ function shell({ settings, account, activity, now, tab, title, message, toast = 
     <div class="side-end"><a href="/" target="_blank">Open status page</a>
       <details class="me bell"><summary><span class="face">${BELL}</span><span class="who-am-i">Activity</span></summary>
         <div class="menu">${activity.length === 0 ? html`<p class="soft" style="margin:8px 0">Nothing yet. Changes you make here are listed for you to look back on.</p>` : html`<ol>${activity.map((a) => html`<li>${a.what}<br><span class="soft">${now - a.at < 60_000 ? "Just now" : formatTime(a.at, settings.timezone)}${a.who && `, ${a.who}`}</span></li>`)}</ol>`}</div></details>
-      <details class="me"><summary><span class="face">${account ? CLOUD : UPLIGHT}</span><span class="who-am-i">${account ?? "Account"}</span></summary>
+      <details class="me"><summary><span class="face">${account ? CLOUDFLARE : UPLIGHT}</span><span class="who-am-i">${account ?? "Account"}</span></summary>
         <div class="menu"><p class="soft" style="margin-bottom:2px">Signed in with ${account ? "Cloudflare" : "the password"}</p>${account && html`<p class="name">${account}</p>`}
           ${account ? html`<a class="button" href="/cdn-cgi/access/logout">Sign out</a>` : html`<form method="post" action="/manage/logout" style="margin-top:12px"><button>Sign out</button></form>`}</div></details></div></div>
   <div class="center"><main>${problemNote(problem)}${body}</main>
