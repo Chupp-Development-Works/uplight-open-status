@@ -3,78 +3,79 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{title}}: {{headline}}</title>
+<title>{{headline}}: {{title}}</title>
 <!-- The status fills one side of the screen and stays there while the details scroll. -->
 <style id="variables">
   :root {
-    --bg: #f8f7f4;
-    --card: #ffffff;
-    --ink: #20242b;
-    --soft: #5f6570;
-    --line: #dedcd5;
-    --accent: #20242b;
+    --bg: #ffffff;
+    --card: #f3f5f8;
+    --ink: #131b28;
+    --soft: #56617a;
+    --line: #dde2ea;
+    --accent: #131b28;
     --on-accent: #ffffff;
-    --up: #235c4b;
+    --up: #0b6b4c;
     --partial: #a35000;
-    --down: #981f33;
-    --none: #d3d1c9;
+    --down: #a81f3a;
+    --none: #cfd6e1;
     --on-status: #ffffff;
-    --font: system-ui, -apple-system, "Segoe UI", sans-serif;
-    --heading-font: system-ui, -apple-system, "Segoe UI", sans-serif;
-    --radius: 6px;
-    --width: 760px;
-    --bar-height: 26px;
+    --font: "Uplight Sans", system-ui, sans-serif;
+    --heading-font: "Uplight Sans", system-ui, sans-serif;
+    --radius: 8px;
+    --width: 820px;
+    --bar-height: 40px;
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --bg: #15171b;
-      --card: #1d2025;
-      --ink: #eceae5;
-      --soft: #a5a7ab;
-      --line: #30343b;
-      --accent: #eceae5;
-      --on-accent: #15171b;
-      --up: #7bc7ab;
-      --partial: #e0b35c;
-      --down: #ef8c80;
-      --none: #3a3f47;
-      --on-status: #121418;
+      color-scheme: dark;
+      --bg: #10151e;
+      --card: #19202c;
+      --ink: #eef2f8;
+      --soft: #9ba6ba;
+      --line: #2a3444;
+      --accent: #eef2f8;
+      --on-accent: #10151e;
+      --up: #52cf9b;
+      --partial: #eab04a;
+      --down: #ff8585;
+      --none: #3b475b;
+      --on-status: #0e131b;
     }
   }
 </style>
 <style>
-  .frame { flex: 1; display: grid; grid-template-columns: minmax(300px, 40%) minmax(0, 1fr); }
-  aside { background: var(--status); color: var(--on-status); position: sticky; top: 0; height: 100vh; height: 100dvh; padding: clamp(28px, 4vw, 56px); display: flex; flex-direction: column; }
-  h1 { font-size: 1.15rem; }
-  .headline { margin-top: auto; font-size: clamp(2.4rem, 4.6vw, 4.6rem); font-weight: 600; line-height: 1.02; letter-spacing: -.03em; text-wrap: balance; margin-bottom: 18px; }
+  .frame { flex: 1; display: grid; grid-template-columns: minmax(320px, 42%) minmax(0, 1fr); }
+  aside { background: var(--status); color: var(--on-status); position: sticky; top: 0; height: 100vh; height: 100dvh; padding: clamp(28px, 3.6vw, 56px); display: flex; flex-direction: column; }
+  .headline { margin-top: auto; font-size: clamp(2.8rem, 5.6vw, 6rem); line-height: .98; letter-spacing: -.045em; text-wrap: balance; }
+  aside .checked { color: inherit; font-size: 1.1rem; margin-top: 20px; }
   .side { display: flex; flex-direction: column; min-width: 0; }
-  main { padding: clamp(28px, 4vw, 56px); max-width: var(--width); width: 100%; }
-  h2 { font-size: 1.4rem; margin-bottom: 4px; } .list { margin-bottom: 48px; }
-  .site { padding: 20px 0; border-bottom: 1px solid var(--line); } .site .days { margin: 10px 0 8px; }
-  .foot-in { padding-inline: clamp(28px, 4vw, 56px); margin-inline: 0; }
-  @media (max-width: 860px) { .frame { display: flex; flex-direction: column; } aside { position: static; height: auto; min-height: 52vh; } .side { flex: 1; } }
+  main { padding: clamp(28px, 3.6vw, 56px); max-width: var(--width); width: 100%; }
+  .site { padding-bottom: 32px; margin-bottom: 32px; border-bottom: 1px solid var(--line); }
+  .site .name { font-size: 1.35rem; } .site .chart, .site .history { margin-top: 24px; } .one .chart svg { height: 160px; } .many .chart { display: none; }
+  h2 { margin-bottom: 14px; }
+  .foot-in { padding-inline: clamp(28px, 3.6vw, 56px); margin-inline: 0; }
+  @media (prefers-color-scheme: dark) { aside { background: color-mix(in srgb, var(--status) 34%, var(--bg)); color: var(--ink); } }
+  @media (max-width: 860px) { .frame { display: flex; flex-direction: column; } aside { position: static; height: auto; min-height: 54vh; } .side { flex: 1; } }
 </style>
 </head>
-<body class="{{status}}">
+<body class="{{status}} {{size}}">
 <div class="frame">
   <aside>
     <h1>{{>brand}}</h1>
     <p class="headline">{{headline}}</p>
-    <p>{{#updated}}Last checked {{updated}}{{/updated}}{{^updated}}{{description}}{{/updated}}</p>
+    <p class="soft checked">{{#updated}}Checked {{updated}}{{/updated}}{{^updated}}{{description}}{{/updated}}</p>
   </aside>
   <div class="side">
     <main>
       {{>maintenance}}
-      <h2>Services</h2>
-      <div class="list">
-        {{#sites}}
-        <div class="site">
-          <div class="row"><span class="name">{{>siteName}}</span><span class="state {{status}}">{{statusText}}</span></div>
-          {{>days}}
-          <div class="row soft"><span>{{uptime}} over {{period}}</span><span>{{response}}</span></div>
-        </div>
-        {{/sites}}
-      </div>
+      {{#sites}}
+      <section class="site">
+        <div class="row"><span class="name">{{>siteName}}</span>{{>state}}</div>
+        <p class="soft">{{uptime}} uptime over {{period}}</p>
+        {{>chart}}
+        {{>days}}
+      </section>
+      {{/sites}}
       <h2>Incidents</h2>
       {{>incidents}}
     </main>

@@ -1,5 +1,5 @@
 import { DAY_MS, HISTORY_DAYS } from "./store.js";
-import { duration, formatTime } from "./time.js";
+import { duration, formatRange, formatTime } from "./time.js";
 
 const DELAYED_AFTER_MS = 5 * 60_000;
 const BAD_DAY = 0.05; // A day with 5% downtime or more is shown as down.
@@ -12,6 +12,8 @@ const HEADLINES = {
   pending: "Waiting for the first check",
   delayed: "Checks are delayed, so this may be out of date",
 };
+// Reads better than "All systems" when there is only one.
+const ONE_SITE = { up: "is up", down: "is down" };
 const SITE_TEXT = { up: "Up", down: "Down", maintenance: "Maintenance", pending: "Checking" };
 
 const dateText = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
@@ -28,6 +30,52 @@ function overallStatus(sites, checkedAt, now) {
   if (down > 0) return "partial";
   if (sites.some((s) => s.status === "maintenance")) return "maintenance";
   return sites.some((s) => s.status === "up") ? "up" : "pending";
+}
+
+// The saved reason stays short and exact. Visitors get it in plain words.
+function plainReason(reason) {
+  const code = Number(reason.match(/^HTTP (\d{3})$/)?.[1]);
+  if (!code) return reason;
+  if (code >= 520 && code <= 530) return `Server couldn't be reached (HTTP ${code})`;
+  if (code >= 500) return `Server error (HTTP ${code})`;
+  if (code === 404 || code === 410) return `Page not found (HTTP ${code})`;
+  if (code === 401 || code === 403) return `Access refused (HTTP ${code})`;
+  return `Unexpected answer (HTTP ${code})`;
+}
+
+const CHART = { width: 600, height: 100, slots: 60 };
+
+// Turns the last hour of checks into SVG paths. Returns null until there are
+// two answers to draw a line between.
+export function buildChart(recent = []) {
+  const answered = recent.filter((ms) => ms >= 0);
+  if (answered.length < 2) return null;
+  const top = Math.max(...answered) * 1.25 || 1;
+  const step = CHART.width / (CHART.slots - 1);
+  const x = (i) => Math.round((CHART.slots - recent.length + i) * step * 10) / 10;
+  const y = (ms) => Math.round((1 - ms / top) * CHART.height * 10) / 10;
+  let line = "";
+  let area = "";
+  const gaps = [];
+  let run = [];
+  const endRun = () => {
+    if (run.length) {
+      const points = run.map(([px, py]) => `${px} ${py}`).join("L");
+      line += `M${points}${run.length === 1 ? "h.1" : ""}`;
+      area += `M${run[0][0]} ${CHART.height}L${points}L${run.at(-1)[0]} ${CHART.height}Z`;
+    }
+    run = [];
+  };
+  recent.forEach((ms, i) => {
+    if (ms >= 0) return run.push([x(i), y(ms)]);
+    endRun();
+    // Failures in a row are drawn as one block.
+    if (recent[i - 1] < 0) gaps.at(-1).wide = Math.round((gaps.at(-1).wide + step) * 10) / 10;
+    else gaps.push({ at: Math.round((x(i) - step / 2) * 10) / 10, wide: Math.round(step * 10) / 10 });
+  });
+  endRun();
+  const average = Math.round(answered.reduce((sum, ms) => sum + ms, 0) / answered.length);
+  return { line, area, gaps, average: `${average} ms`, slowest: `${Math.max(...answered)} ms` };
 }
 
 const flags = (status, names) => Object.fromEntries(names.map((n) => [`is${n[0].toUpperCase()}${n.slice(1)}`, n === status]));
@@ -58,11 +106,13 @@ export function buildView(settings, data, now) {
     let down = 0;
     const days = calendar.map(({ date, record }) => {
       const counts = record?.[site.id];
-      if (!counts) return { date, status: "none", label: `${date}: no data` };
+      if (!counts) return { date, status: "none", ok: 0, label: `${date}: no data` };
       total += counts[0];
       down += counts[1];
+      // Any downtime takes up at least a quarter of the bar, so it can be seen.
+      const ok = counts[1] === 0 ? 100 : Math.min(75, Math.floor((1 - counts[1] / counts[0]) * 100));
       const dayStatus = counts[1] === 0 ? "up" : counts[1] / counts[0] >= BAD_DAY ? "down" : "partial";
-      return { date, status: dayStatus, label: `${date}: ${percent(counts[0], counts[1])} uptime` };
+      return { date, status: dayStatus, ok, label: `${date}: ${percent(counts[0], counts[1])} uptime` };
     });
     // A new site shouldn't claim 90 days of uptime on its first day.
     const first = days.findIndex((d) => d.status !== "none");
@@ -78,6 +128,7 @@ export function buildView(settings, data, now) {
       period: covered === 1 ? "1 day" : `${covered} days`,
       response: status === "up" && state.ms !== null ? `${state.ms} ms` : "",
       days,
+      chart: buildChart(state?.recent) ?? false,
     };
   });
 
@@ -86,9 +137,10 @@ export function buildView(settings, data, now) {
     .filter((i) => names.has(i.site_id) && (i.ended_at ?? now) > now - HISTORY_DAYS * DAY_MS)
     .map((i) => ({
       site: names.get(i.site_id),
-      reason: i.reason,
+      reason: plainReason(i.reason),
       started: time(i.started_at),
       ended: i.ended_at ? time(i.ended_at) : "",
+      when: i.ended_at ? formatRange(i.started_at, i.ended_at, settings.timezone) : `Since ${time(i.started_at)}`,
       duration: duration((i.ended_at ?? now) - i.started_at),
       ongoing: i.ended_at === null,
       updates: data.updates
@@ -101,6 +153,7 @@ export function buildView(settings, data, now) {
     details: m.details,
     starts: time(m.starts_at),
     ends: time(m.ends_at),
+    when: formatRange(m.starts_at, m.ends_at, settings.timezone),
     active: m.starts_at <= now,
     affects: JSON.parse(m.site_ids).map((id) => names.get(id)).filter(Boolean).join(", "),
   }));
@@ -108,8 +161,10 @@ export function buildView(settings, data, now) {
   const status = overallStatus(sites, data.checkedAt, now);
   return {
     ...buildBrand(settings),
+    // Themes give each site more room when there are only a few.
+    size: sites.length <= 1 ? "one" : sites.length <= 3 ? "few" : "many",
     status,
-    headline: HEADLINES[status],
+    headline: sites.length === 1 && ONE_SITE[status] ? `${sites[0].name} ${ONE_SITE[status]}` : HEADLINES[status],
     ...flags(status, Object.keys(HEADLINES)),
     updated: data.checkedAt ? time(data.checkedAt) : "",
     historyDays: HISTORY_DAYS,

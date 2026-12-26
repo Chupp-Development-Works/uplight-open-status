@@ -6,7 +6,8 @@ import * as pages from "./manage-pages.js";
 import { forward } from "./notify.js";
 import { ensureSchema, loadSettings, saveSettings } from "./store.js";
 import { fromInput, toInput } from "./time.js";
-import { variableDefaults } from "./variables.js";
+import { buildChart } from "./view.js";
+import { variableDefaults, variableValues } from "./variables.js";
 
 const MAX_BODY_BYTES = 300 * 1024;
 const MAX_LOGO_BYTES = 200 * 1024;
@@ -15,7 +16,7 @@ const LOGO_TYPES = ["image/png", "image/jpeg", "image/webp", "image/svg+xml"];
 const HEADERS = {
   "Content-Type": "text/html; charset=utf-8",
   "Cache-Control": "no-store",
-  "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline' https:; font-src https: data:; img-src 'self' https: data:; script-src 'self'; connect-src 'self'; frame-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+  "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline' https:; font-src 'self' https: data:; img-src 'self' https: data:; script-src 'self'; connect-src 'self'; frame-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
   "X-Content-Type-Options": "nosniff",
   // "same-origin" keeps the Origin header on form posts, which is checked below.
   "Referrer-Policy": "same-origin",
@@ -114,7 +115,9 @@ async function accessEmail(access) {
 
 async function showSites({ db, ctx }) {
   const state = await db.prepare("SELECT sites FROM state WHERE id = 1").first();
-  return send(pages.sitesPage(ctx, state ? JSON.parse(state.sites) : {}));
+  const states = state ? JSON.parse(state.sites) : {};
+  const charts = Object.fromEntries(Object.entries(states).map(([id, s]) => [id, buildChart(s.recent)]));
+  return send(pages.sitesPage(ctx, states, charts));
 }
 
 async function sites({ settings, ctx, isPost, form, id, action }, save) {
@@ -167,7 +170,7 @@ function readLook(form) {
 }
 
 async function look({ db, now, settings, ctx, isPost, form, themes }, save) {
-  const list = Object.entries(themes).map(([id, { source, about }]) => ({ id, about, values: variableDefaults(source) }));
+  const list = Object.entries(themes).map(([id, { source, about }]) => ({ id, about, colors: variableDefaults(source), values: variableValues(source) }));
   if (!isPost) return send(pages.lookPage(ctx, settings, list));
 
   const values = readLook(form);

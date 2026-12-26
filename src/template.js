@@ -1,6 +1,7 @@
 // A small Mustache-style template engine for themes:
 //   {{name}}               value, always HTML-escaped
-//   {{#name}}...{{/name}}  repeats for a list, or shows once if the value is set
+//   {{#name}}...{{/name}}  repeats for a list, or shows once if the value is set.
+//                          For an object, its own values can be used inside.
 //   {{^name}}...{{/name}}  shows if the value is empty
 //   {{>name}}              includes a shared piece from partials.js
 const TAG = /\{\{\s*([#^/]?)\s*([\w.]+)\s*\}\}/g;
@@ -49,7 +50,7 @@ function render(nodes, scopes) {
     if (!node.kind) out += escapeHtml(value ?? "");
     else if (node.kind === "^") out += isSet ? "" : render(node.children, scopes);
     else if (Array.isArray(value)) for (const item of value) out += render(node.children, [...scopes, item]);
-    else if (isSet) out += render(node.children, scopes);
+    else if (isSet) out += render(node.children, typeof value === "object" ? [...scopes, value] : scopes);
   }
   return out;
 }

@@ -3,75 +3,72 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{title}}: {{headline}}</title>
-<!-- A clear summary, then a list with daily history. -->
+<title>{{headline}}: {{title}}</title>
+<!-- A clear summary, then a card for each site. -->
 <style id="variables">
   :root {
-    --bg: #f3f5f7;
+    --bg: #eef1f5;
     --card: #ffffff;
-    --ink: #18222f;
-    --soft: #566274;
-    --line: #dbe0e7;
-    --accent: #1f4e8c;
+    --ink: #131b28;
+    --soft: #56617a;
+    --line: #d9dfe8;
+    --accent: #131b28;
     --on-accent: #ffffff;
-    --up: #1d7a55;
-    --partial: #96650a;
-    --down: #bd3427;
-    --none: #cfd6de;
+    --up: #0f7d57;
+    --partial: #9a5b00;
+    --down: #c22f3d;
+    --none: #cbd3df;
     --on-status: #ffffff;
-    --font: system-ui, -apple-system, "Segoe UI", sans-serif;
-    --heading-font: system-ui, -apple-system, "Segoe UI", sans-serif;
-    --radius: 8px;
-    --width: 800px;
-    --bar-height: 32px;
+    --font: "Uplight Sans", system-ui, sans-serif;
+    --heading-font: "Uplight Sans", system-ui, sans-serif;
+    --radius: 12px;
+    --width: 880px;
+    --bar-height: 40px;
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --bg: #12171e;
-      --card: #1a212b;
-      --ink: #e8ecf2;
-      --soft: #9aa6b6;
-      --line: #2c3643;
-      --accent: #8ab4f0;
-      --on-accent: #0f141a;
-      --up: #4fbd8d;
-      --partial: #dba23d;
-      --down: #f07c6e;
-      --none: #36414f;
-      --on-status: #0f141a;
+      color-scheme: dark;
+      --bg: #0f141d;
+      --card: #19202c;
+      --ink: #eef2f8;
+      --soft: #99a5ba;
+      --line: #2a3444;
+      --accent: #eef2f8;
+      --on-accent: #0f141d;
+      --up: #52cf9b;
+      --partial: #eab04a;
+      --down: #ff7d7d;
+      --none: #3b475b;
+      --on-status: #0f141d;
     }
   }
 </style>
 <style>
-  main { padding-block: clamp(28px, 6vh, 64px) 56px; }
-  h1 { font-size: 1.15rem; }
-  .summary { margin: clamp(28px, 6vh, 56px) 0 28px; }
-  .headline { font-size: clamp(2rem, 5.5vw, 3rem); font-weight: 650; line-height: 1.12; letter-spacing: -.025em; text-wrap: balance; }
-  .headline::before { content: ""; display: inline-block; width: .5em; height: .5em; margin-right: .35em; border-radius: 50%; background: var(--status); vertical-align: .1em; }
-  .list { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); }
-  .site { padding: 20px 24px; } .site + .site { border-top: 1px solid var(--line); }
-  .site .days { margin: 12px 0 8px; }
-  h2 { font-size: 1.3rem; margin: 48px 0 4px; }
+  .top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 28px; padding-block: 26px; }
+  main { padding-bottom: 56px; }
+  .headline { font-size: clamp(2.3rem, 6.5vw, 4rem); line-height: 1.04; letter-spacing: -.035em; text-wrap: balance; }
+  .summary { padding-block: clamp(24px, 7vh, 72px) clamp(28px, 5vh, 48px); }
+  .checked { font-size: 1.1rem; margin-top: 14px; }
+  .site { background: var(--card); border-radius: var(--radius); padding: clamp(20px, 3.5vw, 32px); margin-bottom: 14px; }
+  .site .name { font-size: 1.25rem; } .site .chart { margin-top: 26px; } .site .history { margin-top: 22px; }
+  .uptime { font-size: 1.05rem; color: var(--soft); margin-top: 2px; }
+  .one .chart svg { height: 150px; } .many .chart { display: none; }
+  h2 { margin: 52px 0 16px; }
 </style>
 </head>
-<body class="{{status}}">
+<body class="{{status}} {{size}}">
+<header class="wrap top"><h1>{{>brand}}</h1><p class="soft">{{description}}</p></header>
 <main class="wrap">
-  <h1>{{>brand}}</h1>
-  <p class="soft">{{description}}</p>
-  <div class="summary">
-    <p class="headline">{{headline}}</p>
-    {{#updated}}<p class="soft">Last checked {{updated}}</p>{{/updated}}
-  </div>
+  <div class="summary"><p class="headline">{{headline}}</p><p class="soft checked">{{#updated}}Checked {{updated}}{{/updated}}{{^updated}}{{description}}{{/updated}}</p></div>
   {{>maintenance}}
-  <div class="list">
-    {{#sites}}
-    <div class="site">
-      <div class="row"><span class="name">{{>siteName}}</span><span class="state {{status}}">{{statusText}}</span></div>
-      {{>days}}
-      <div class="row soft"><span>{{uptime}} over {{period}}</span><span>{{response}}</span></div>
-    </div>
-    {{/sites}}
-  </div>
+  {{#sites}}
+  <section class="site">
+    <div class="row"><span class="name">{{>siteName}}</span>{{>state}}</div>
+    <p class="uptime">{{uptime}} uptime over {{period}}</p>
+    {{>chart}}
+    {{>days}}
+  </section>
+  {{/sites}}
   <h2>Incidents</h2>
   {{>incidents}}
 </main>

@@ -67,6 +67,8 @@ export function advance(previous, result, at) {
   };
 }
 
+const RECENT_CHECKS = 60; // One hour, for the response time chart.
+
 // Combines a run's results with what was stored before. Sites without a result
 // (removed, or in maintenance) have any open incident closed.
 export function applyResults(before, results, paused, at) {
@@ -75,10 +77,12 @@ export function applyResults(before, results, paused, at) {
   const opened = [];
   const closed = Object.keys(before.sites).filter((id) => before.sites[id].status === "down" && !results[id]);
 
-  for (const id of paused) sites[id] = { status: "maintenance", fails: 0, ms: null };
+  for (const id of paused) sites[id] = { status: "maintenance", fails: 0, ms: null, recent: before.sites[id]?.recent };
   for (const [id, result] of Object.entries(results)) {
     const { state, event, downChecks } = advance(before.sites[id], result, at);
-    sites[id] = state;
+    // -1 marks a failed check.
+    const recent = [...(before.sites[id]?.recent ?? []), result.ok ? result.ms : -1].slice(-RECENT_CHECKS);
+    sites[id] = { ...state, recent };
     const [total, down] = today[id] ?? [0, 0];
     today[id] = [total + 1, Math.min(total + 1, down + downChecks)];
     if (event === "down") opened.push({ siteId: id, reason: result.reason, startedAt: state.failingSince });

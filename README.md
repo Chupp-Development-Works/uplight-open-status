@@ -2,7 +2,7 @@
 
 # Uplight
 
-A status page for your websites and services, free for personal and noncommercial use with the full source code. Uplight checks each site every minute, keeps 90 days of uptime history, records incidents, and publishes it all on a page you can make your own.
+An open source status page for your websites and services. Uplight checks each site every minute, keeps 90 days of uptime history, records incidents, and publishes it all on a page you can make your own.
 
 It runs as a single Cloudflare Worker with a D1 database and fits in Cloudflare's free plan. Because it doesn't run on your own server, the page stays up when your server goes down.
 
@@ -31,7 +31,7 @@ It runs as a single Cloudflare Worker with a D1 database and fits in Cloudflare'
 
 - Checks up to 40 sites every minute, and marks one down after two failed checks in a row
 - Opens an incident when a site goes down and closes it when the site recovers
-- Shows current status, response time, daily history and uptime
+- Shows current status, a response time chart for the last hour, 90 days of history and uptime
 - Gives you a private manager at `/manage` with a live view of the page as you edit
 - Includes seven themes, your own branding, and custom CSS
 - Takes requests from visitors, with spam protection, and forwards them by email or webhook
@@ -122,7 +122,7 @@ Changes reach visitors within a minute. You don't need to deploy again.
 
 ## Themes
 
-Pick one on the **Look** tab. All of them fill the screen, work on phones, and share the same variables and branding. All but `panels` and `board`, which are always dark, follow the visitor's light or dark setting.
+Pick one on the **Look** tab. All of them fill the screen, work on phones, give each site more room when you have only a few, and share the same variables and branding. All but `panels` and `board`, which are always dark, follow the visitor's light or dark setting.
 
 | Theme | Best for |
 | --- | --- |
@@ -145,7 +145,7 @@ Pick one on the **Look** tab. All of them fill the screen, work on phones, and s
 
 On the **Look** tab you can set your name, logo, brand color, website link and footer text, and hide the "Powered by Uplight" and Manage links.
 
-Without a logo, the page uses the Uplight icon in the browser tab. Its dot is green, amber or red to match your status.
+Your logo is also the icon in the browser tab and in the manager. Without one, the Uplight icon is used, and its beam turns green, amber or red to match your status.
 
 Custom CSS runs after the theme. These variables work in every theme, and the Look tab lists the current theme's value for each:
 
@@ -169,8 +169,11 @@ Custom CSS runs after the theme. These variables work in every theme, and the Lo
 | `--width` | Maximum content width |
 | `--bar-height` | Height of the daily history bars |
 
+For a color, `light-dark(a, b)` sets one value for light mode and one for dark:
+
 ```css
 :root {
+  --bg: light-dark(#fffdf7, #14110a);
   --radius: 0;
   --bar-height: 48px;
 }
@@ -233,17 +236,17 @@ Copy a file in `themes/`, change it, add it to `themes/index.js`, and deploy. It
 {{>footer}}                    a shared piece
 ```
 
-Shared pieces: `brand`, `maintenance`, `incidents` and `footer` for the page, and `siteName` and `days` inside `sites`. Use `footer` to keep the request button and links.
+Shared pieces: `brand`, `maintenance`, `incidents` and `footer` for the page, and `siteName`, `state`, `chart` and `days` inside `sites`. Use `footer` to keep the request button and links.
 
 Put every variable from [the list above](#branding-and-custom-css) in a `<style id="variables">` block, so that branding and custom CSS work in your theme too. `npm test` checks this for you.
 
-**Page:** `title`, `description`, `headline`, `updated`, `historyDays`, `status` (`up`, `partial`, `down`, `maintenance`, `pending` or `delayed`), and `isUp`, `isPartial`, `isDown`, `isMaintenance`, `isPending`, `isDelayed`
+**Page:** `title`, `description`, `headline`, `updated`, `historyDays`, `size` (`one`, `few` or `many` sites), `status` (`up`, `partial`, `down`, `maintenance`, `pending` or `delayed`), and `isUp`, `isPartial`, `isDown`, `isMaintenance`, `isPending`, `isDelayed`
 
 **Each of `sites`:** `id`, `name`, `link`, `statusText`, `uptime`, `period` (such as `90 days`), `response`, `days`, `status` (`up`, `down`, `maintenance` or `pending`), and `isUp`, `isDown`, `isMaintenance`, `isPending`
 
-**Each of a site's `days`:** `date`, `label`, `status` (`up`, `partial`, `down` or `none`). A day is `down` at 5% downtime or more.
+**Each of a site's `days`:** `date`, `label`, `ok` (percent up, for drawing the bar), `status` (`up`, `partial`, `down` or `none`). A day is `down` at 5% downtime or more.
 
-**Each of `incidents`:** `site`, `reason`, `started`, `ended`, `duration`, `ongoing`, and `updates`, each with `time` and `message`
+**Each of `incidents`:** `site`, `reason`, `when`, `started`, `ended`, `duration`, `ongoing`, and `updates`, each with `time` and `message`
 
 **Each of `maintenance`:** `title`, `details`, `starts`, `ends`, `affects`, `active`
 
@@ -289,14 +292,12 @@ curl "http://localhost:8787/cdn-cgi/handler/scheduled?cron=*+*+*+*+*"   # run a 
 
 ## License
 
-Uplight is source-available, not open source in the strict sense, because companies need permission.
+Uplight is open source under the [GNU Affero General Public License, version 3](LICENSE).
 
-| Who | What you can do |
-| --- | --- |
-| Individuals, for personal and hobby use | Use it, change it and share it for free |
-| Charities, schools and government | Use it, change it and share it for free |
-| Companies, or anyone using it commercially | [Ask first](https://github.com/TheDrDano/uplight-open-status/issues) |
+- **You can** use it, change it and share it for free.
+- **If you change it and other people use your version,** even only over the internet, you have to offer them the source code of that version under the same license.
+- **If those terms don't work for your company,** [ask about a separate license](https://github.com/TheDrDano/uplight-open-status/issues).
 
-The software is under the [PolyForm Noncommercial License 1.0.0](LICENSE.md). That file has the exact terms, and this table is only a summary.
+This is a summary. The license itself is what counts.
 
-The Uplight name and icon aren't included in that license. See [BRAND.md](BRAND.md).
+The Uplight name and icon aren't included. See [BRAND.md](BRAND.md). The fonts are Hanken Grotesk and Newsreader, under the [SIL Open Font License](src/fonts/OFL.txt).

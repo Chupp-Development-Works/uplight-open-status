@@ -3,80 +3,81 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{title}}: {{headline}}</title>
+<title>{{headline}}: {{title}}</title>
 <!-- One line per site. Suits long lists. -->
 <style id="variables">
   :root {
     --bg: #ffffff;
-    --card: #f4f6f8;
-    --ink: #1b1f24;
-    --soft: #5a6370;
-    --line: #dde1e6;
-    --accent: #2b5797;
+    --card: #f3f5f8;
+    --ink: #131b28;
+    --soft: #56617a;
+    --line: #dde2ea;
+    --accent: #2456c4;
     --on-accent: #ffffff;
-    --up: #247048;
-    --partial: #946200;
-    --down: #b83228;
-    --none: #d7dce2;
+    --up: #0f7d57;
+    --partial: #9a5b00;
+    --down: #c22f3d;
+    --none: #cbd3df;
     --on-status: #ffffff;
-    --font: system-ui, -apple-system, "Segoe UI", sans-serif;
-    --heading-font: system-ui, -apple-system, "Segoe UI", sans-serif;
-    --radius: 4px;
-    --width: 1160px;
-    --bar-height: 18px;
+    --font: "Uplight Sans", system-ui, sans-serif;
+    --heading-font: "Uplight Sans", system-ui, sans-serif;
+    --radius: 6px;
+    --width: 1240px;
+    --bar-height: 24px;
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --bg: #14171b;
-      --card: #1c2026;
-      --ink: #e8eaed;
-      --soft: #9ca5b1;
-      --line: #2c323a;
-      --accent: #93b8ec;
-      --on-accent: #14171b;
-      --up: #58b880;
-      --partial: #dda53c;
-      --down: #ee7a6e;
-      --none: #373e48;
-      --on-status: #14171b;
+      color-scheme: dark;
+      --bg: #10151e;
+      --card: #19202c;
+      --ink: #eef2f8;
+      --soft: #9ba6ba;
+      --line: #2a3444;
+      --accent: #a9c4ff;
+      --on-accent: #10151e;
+      --up: #52cf9b;
+      --partial: #eab04a;
+      --down: #ff7d7d;
+      --none: #3b475b;
+      --on-status: #10151e;
     }
   }
 </style>
 <style>
-  body { font-size: 15px; font-variant-numeric: tabular-nums; }
-  main { padding-block: 28px 40px; }
-  header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 12px 32px; padding-bottom: 20px; }
-  h1 { font-size: 1.35rem; } h2 { font-size: 1.1rem; margin-top: 36px; }
-  .headline { font-weight: 600; color: var(--status); }
+  .top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 14px 32px; padding-block: 28px 24px; }
+  h1 { font-size: 1.45rem; } .headline { font-size: 1.2rem; color: var(--status); } .overall { text-align: right; }
+  main { padding-bottom: 40px; }
   table { width: 100%; border-collapse: collapse; }
-  th { text-align: left; font-weight: 600; color: var(--soft); background: var(--card); }
-  th, td { padding: 10px 12px; border-bottom: 1px solid var(--line); }
-  .num { text-align: right; white-space: nowrap; } .history { width: 46%; } .days { gap: 1px; }
-  .incident { padding: 12px; }
-  @media (max-width: 760px) { .history, .response { display: none; } }
+  th { text-align: left; font-weight: 500; color: var(--soft); }
+  th, td { padding: 15px 20px 15px 0; border-bottom: 1px solid var(--line); } tr > :last-child { padding-right: 0; }
+  td.name { font-size: 1.08rem; } .num { text-align: right; white-space: nowrap; } .bars { width: 44%; } td .days { gap: 2px; } td .axis { display: none; }
+  .live { display: none; } .one .live { display: block; margin-top: 40px; } .live svg { height: 150px; }
+  h2 { margin: 48px 0 14px; }
+  @media (max-width: 760px) { .bars, .response { display: none; } .overall { text-align: left; } }
 </style>
 </head>
-<body class="{{status}}">
+<body class="{{status}} {{size}}">
+<header class="wrap top">
+  <div><h1>{{>brand}}</h1><p class="soft">{{description}}</p></div>
+  <div class="overall"><p class="headline">{{headline}}</p><p class="soft checked">{{#updated}}Checked {{updated}}{{/updated}}{{^updated}}{{description}}{{/updated}}</p></div>
+</header>
 <main class="wrap">
-  <header>
-    <div><h1>{{>brand}}</h1><p class="soft">{{description}}</p></div>
-    <div><p class="headline">{{headline}}</p>{{#updated}}<p class="soft">Last checked {{updated}}</p>{{/updated}}</div>
-  </header>
   {{>maintenance}}
   <table>
-    <thead><tr><th>Service</th><th>Status</th><th class="history">Last {{historyDays}} days</th><th class="num">Uptime</th><th class="num response">Response</th></tr></thead>
+    <thead><tr><th>Service</th><th>Status</th><th class="bars">Last {{historyDays}} days</th><th class="num">Uptime</th><th class="num response">Response</th></tr></thead>
     <tbody>
       {{#sites}}
       <tr>
         <td class="name">{{>siteName}}</td>
-        <td><span class="state {{status}}">{{statusText}}</span></td>
-        <td class="history">{{>days}}</td>
+        <td>{{>state}}</td>
+        <td class="bars">{{>days}}</td>
         <td class="num">{{uptime}}</td>
         <td class="num response">{{response}}</td>
       </tr>
       {{/sites}}
     </tbody>
   </table>
+  <div class="live">{{#sites}}{{>chart}}{{/sites}}</div>
   <h2>Incidents</h2>
   {{>incidents}}
 </main>

@@ -1,5 +1,7 @@
 import themes from "../themes/index.js";
 import userConfig from "../uplight.config.js";
+import sansFont from "./fonts/sans.woff2";
+import serifFont from "./fonts/serif.woff2";
 import { applyResults, probeAll } from "./check.js";
 import { validateConfig } from "./config.js";
 import { uplightIcon } from "./icon.js";
@@ -8,6 +10,8 @@ import { renderStatus } from "./render.js";
 import { handleRequest } from "./requests.js";
 import { DAY_MS, ensureSchema, loadForCheck, loadForPage, loadSettings, saveCheck } from "./store.js";
 import { buildView } from "./view.js";
+
+const FONTS = { "/fonts/sans.woff2": sansFont, "/fonts/serif.woff2": serifFont };
 
 const defaults = validateConfig(userConfig, themes);
 
@@ -78,8 +82,16 @@ export default {
       await ensureSchema(env.DB);
       return handleRequest(request, env, ctx, { settings: await loadSettings(env.DB, defaults), themes });
     }
+    if (Object.hasOwn(FONTS, pathname)) {
+      return new Response(FONTS[pathname], { headers: { "Content-Type": "font/woff2", "Cache-Control": "public, max-age=31536000, immutable" } });
+    }
     if (pathname === "/favicon.ico") {
-      return new Response(uplightIcon("up"), { headers: { "Content-Type": "image/svg+xml", "Cache-Control": "public, max-age=86400" } });
+      // The owner's logo comes first. Ours is only for pages without one.
+      await ensureSchema(env.DB);
+      const logo = await serveLogo(env.DB);
+      const response = logo.ok ? logo : new Response(uplightIcon("up"), { headers: { "Content-Type": "image/svg+xml" } });
+      response.headers.set("Cache-Control", "public, max-age=300");
+      return response;
     }
     if (pathname !== "/" && pathname !== "/brand/logo") return new Response("Not found", { status: 404 });
     if (request.method !== "GET" && request.method !== "HEAD") {

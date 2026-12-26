@@ -83,7 +83,7 @@ if (form) {
       const value = JSON.parse(row.dataset.values)[theme] ?? "";
       row.querySelector(".value").textContent = value;
       const swatch = row.querySelector(".swatch");
-      if (value.startsWith("#")) swatch.style.background = value;
+      if (/^(#|light-dark)/.test(value)) swatch.style.background = value;
       else swatch.removeAttribute("style");
     }
   };

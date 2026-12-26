@@ -15,3 +15,6 @@ const toText = (value) => {
 // Escapes every value unless it was also built with html``.
 export const html = (strings, ...values) =>
   new Html(strings.reduce((out, part, i) => out + toText(values[i - 1]) + part));
+
+// For markup and CSS written in this project. Never pass it anything a person typed.
+export const raw = (text) => new Html(text);

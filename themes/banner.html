@@ -3,74 +3,74 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{title}}: {{headline}}</title>
+<title>{{headline}}: {{title}}</title>
 <!-- The answer first, in a full-width band. -->
 <style id="variables">
   :root {
     --bg: #ffffff;
-    --card: #ffffff;
-    --ink: #1c2333;
-    --soft: #59627a;
-    --line: #dfe3ea;
-    --accent: #1c2333;
+    --card: #f3f5f8;
+    --ink: #131b28;
+    --soft: #56617a;
+    --line: #dde2ea;
+    --accent: #131b28;
     --on-accent: #ffffff;
-    --up: #1f6149;
+    --up: #0b6b4c;
     --partial: #a35000;
-    --down: #9b1f33;
-    --none: #d5dae3;
+    --down: #a81f3a;
+    --none: #cfd6e1;
     --on-status: #ffffff;
-    --font: system-ui, -apple-system, "Segoe UI", sans-serif;
-    --heading-font: system-ui, -apple-system, "Segoe UI", sans-serif;
-    --radius: 6px;
-    --width: 1040px;
-    --bar-height: 32px;
+    --font: "Uplight Sans", system-ui, sans-serif;
+    --heading-font: "Uplight Sans", system-ui, sans-serif;
+    --radius: 8px;
+    --width: 1080px;
+    --bar-height: 40px;
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --bg: #141821;
-      --card: #1b202b;
-      --ink: #eaedf4;
-      --soft: #a1a9bb;
-      --line: #2f3645;
-      --accent: #eaedf4;
-      --on-accent: #141821;
-      --up: #6cc7a1;
-      --partial: #e2b153;
-      --down: #f38b80;
-      --none: #394152;
-      --on-status: #10141b;
+      color-scheme: dark;
+      --bg: #10151e;
+      --card: #19202c;
+      --ink: #eef2f8;
+      --soft: #9ba6ba;
+      --line: #2a3444;
+      --accent: #eef2f8;
+      --on-accent: #10151e;
+      --up: #52cf9b;
+      --partial: #eab04a;
+      --down: #ff8585;
+      --none: #3b475b;
+      --on-status: #0e131b;
     }
   }
 </style>
 <style>
-  body { font-size: 17px; }
-  .band { background: var(--status); color: var(--on-status); padding: 28px 0 clamp(40px, 8vh, 88px); }
-  .band .wrap { display: flex; flex-direction: column; min-height: 34vh; }
-  h1 { font-size: 1.1rem; margin-bottom: 48px; }
-  .headline { font-size: clamp(2.4rem, 7vw, 4.4rem); font-weight: 650; line-height: 1.04; letter-spacing: -.03em; margin: auto 0 14px; text-wrap: balance; }
+  .band { background: var(--status); color: var(--on-status); }
+  .band .wrap { display: flex; flex-direction: column; min-height: 46vh; padding-block: 28px 40px; }
+  .headline { margin-top: auto; padding-top: 48px; font-size: clamp(2.8rem, 9vw, 6.4rem); line-height: .98; letter-spacing: -.045em; text-wrap: balance; }
+  .band .checked { color: inherit; font-size: 1.15rem; margin-top: 18px; }
   main { padding-block: 44px 56px; }
-  h2 { font-size: 1.45rem; margin-bottom: 8px; } .list + h2 { margin-top: 52px; }
-  .list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr)); column-gap: 56px; }
-  .site { padding: 16px 0; border-bottom: 1px solid var(--line); }
+  .site { padding: 26px 0; border-bottom: 1px solid var(--line); display: grid; grid-template-columns: minmax(200px, 1fr) minmax(0, 2fr); gap: 18px 48px; align-items: center; }
+  .site .name { font-size: 1.3rem; } .many .chart, .few .chart { display: none; } .one .chart { grid-column: 1 / -1; } .one .chart svg { height: 130px; }
+  h2 { margin: 56px 0 16px; }
+  @media (prefers-color-scheme: dark) { .band { background: color-mix(in srgb, var(--status) 34%, var(--bg)); color: var(--ink); } }
+  @media (max-width: 700px) { .site { grid-template-columns: minmax(0, 1fr); } }
 </style>
 </head>
-<body class="{{status}}">
+<body class="{{status}} {{size}}">
 <div class="band"><div class="wrap">
   <h1>{{>brand}}</h1>
   <p class="headline">{{headline}}</p>
-  <p>{{#updated}}Last checked {{updated}}{{/updated}}{{^updated}}{{description}}{{/updated}}</p>
+  <p class="soft checked">{{#updated}}Checked {{updated}}{{/updated}}{{^updated}}{{description}}{{/updated}}</p>
 </div></div>
 <main class="wrap">
   {{>maintenance}}
-  <h2>Services</h2>
-  <div class="list">
-    {{#sites}}
-    <div class="site">
-      <div class="row"><span class="name">{{>siteName}}</span><span class="state {{status}}">{{statusText}}</span></div>
-      <p class="soft">{{uptime}} uptime over {{period}}</p>
-    </div>
-    {{/sites}}
-  </div>
+  {{#sites}}
+  <section class="site">
+    <div><p class="name">{{>siteName}}</p>{{>state}}<p class="soft">{{uptime}} uptime over {{period}}</p></div>
+    {{>days}}
+    {{>chart}}
+  </section>
+  {{/sites}}
   <h2>Incidents</h2>
   {{>incidents}}
 </main>

@@ -2,7 +2,7 @@
 
 Copyright 2026 Chupp Development Works. All rights reserved.
 
-The Uplight name and the Uplight icon (`docs/icon.svg`, and the drawing in `src/icon.js`) are not part of the software license in [LICENSE.md](LICENSE.md).
+The Uplight name and the Uplight icon (`docs/icon.svg`, and the drawing in `src/icon.js`) are not part of the software license in [LICENSE](LICENSE).
 
 **You may** keep the name and icon in place, unchanged, in a copy of Uplight that you're allowed to use under that license.
 

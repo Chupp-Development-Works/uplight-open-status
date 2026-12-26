@@ -7,10 +7,10 @@ import { DEFAULTS, newSiteId, requestsProblem, validateConfig } from "../src/con
 import { DAY_MS } from "../src/store.js";
 import { renderStatus, textOn } from "../src/render.js";
 import { compile } from "../src/template.js";
-import { VARIABLES, variableDefaults } from "../src/variables.js";
-import { duration, fromInput, toInput } from "../src/time.js";
+import { VARIABLES, variableDefaults, variableValues } from "../src/variables.js";
+import { duration, formatRange, fromInput, toInput } from "../src/time.js";
 import { html } from "../src/html.js";
-import { buildView, percent } from "../src/view.js";
+import { buildChart, buildView, percent } from "../src/view.js";
 
 const OK = { ok: true, ms: 20 };
 const BAD = { ok: false, ms: null, reason: "Timed out" };
@@ -106,7 +106,7 @@ test("every theme renders everything, with no tags left over", () => {
     }));
     assert.doesNotMatch(html, /\{\{|undefined/, file);
     const expected = [/Upgrade/, /Affects a/, /Submit a request/, /href="\/manage"/, /Powered by Uplight/];
-    if (file !== "board.html") expected.push(/HTTP 500/, /Looking into it/); // The wall display leaves incidents out.
+    if (file !== "board.html") expected.push(/Server error \(HTTP 500\)/, /Looking into it/); // The wall display leaves incidents out.
     for (const text of expected) assert.match(html, text, file);
   }
 });
@@ -200,4 +200,32 @@ test("Cloudflare login only counts for the chosen Access application", () => {
   assert.equal(hasAccess(undefined, "abc"), false);
   assert.equal(hasAccess({ aud: "" }, ""), false);
   assert.equal(hasAccess(undefined, undefined), false);
+});
+
+test("the response chart breaks at failures and joins them into one block", () => {
+  assert.equal(buildChart([]), null);
+  assert.equal(buildChart([-1, 20]), null);
+  const chart = buildChart([10, 20, -1, -1, 30]);
+  assert.equal(chart.line.match(/M/g).length, 2);
+  assert.equal(chart.gaps.length, 1);
+  assert.equal(chart.average, "20 ms");
+  assert.ok(chart.line.includes("600 ")); // The newest check sits at the right edge.
+});
+
+test("only the last hour of checks is kept", () => {
+  let before = { sites: {}, today: {} };
+  for (let i = 0; i < 70; i++) before = { sites: applyResults(before, { a: i === 69 ? BAD : OK }, [], i).sites, today: {} };
+  assert.equal(before.sites.a.recent.length, 60);
+  assert.equal(before.sites.a.recent.at(-1), -1);
+});
+
+test("time ranges don't repeat the day", () => {
+  assert.equal(formatRange(NOW, NOW + 120_000, "UTC"), "Dec 26, 12:00 to 12:02 UTC");
+  assert.equal(formatRange(NOW, NOW + DAY_MS, "UTC"), "Dec 26, 12:00 UTC to Dec 27, 12:00 UTC");
+});
+
+test("the variables table offers both light and dark colors", () => {
+  const values = variableValues(readFileSync("themes/standard.html", "utf8"));
+  assert.match(values["--bg"], /^light-dark\(#\w{6}, #\w{6}\)$/);
+  assert.equal(values["--radius"], "12px");
 });

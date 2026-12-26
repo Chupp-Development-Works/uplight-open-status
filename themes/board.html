@@ -3,60 +3,54 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{title}}: {{headline}}</title>
+<title>{{headline}}: {{title}}</title>
 <!-- Tiles that fill the whole screen. Made for a TV or wall display. -->
 <style id="variables">
   :root {
     color-scheme: dark;
-    --bg: #101418;
-    --card: #1a2026;
-    --ink: #f0f3f5;
-    --soft: #a4afb8;
-    --line: #2b343c;
-    --accent: #dfe6ea;
-    --on-accent: #101418;
-    --up: #5fc08f;
-    --partial: #e6b34d;
-    --down: #f0786a;
-    --none: #38434c;
-    --on-status: #101418;
-    --font: system-ui, -apple-system, "Segoe UI", sans-serif;
-    --heading-font: system-ui, -apple-system, "Segoe UI", sans-serif;
-    --radius: 4px;
+    --bg: #080c12;
+    --card: #141b26;
+    --ink: #f4f7fb;
+    --soft: #a3afc2;
+    --line: #28334a;
+    --accent: #f4f7fb;
+    --on-accent: #080c12;
+    --up: #4fd09b;
+    --partial: #f1b64c;
+    --down: #ff7878;
+    --none: #3a465c;
+    --on-status: #080c12;
+    --font: "Uplight Sans", system-ui, sans-serif;
+    --heading-font: "Uplight Sans", system-ui, sans-serif;
+    --radius: 10px;
     --width: none;
-    --bar-height: 14px;
+    --bar-height: 22px;
   }
 </style>
 <style>
-  header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 32px; padding: 20px 24px; }
-  h1 { font-size: 1.35rem; }
-  header .soft { white-space: nowrap; }
-  .headline { font-size: 1.35rem; font-weight: 600; color: var(--status); }
-  .notices { padding-inline: 16px; }
-  .tiles { flex: 1; display: flex; flex-wrap: wrap; gap: 10px; padding: 0 16px 16px; }
-  .tile { flex: 1 1 min(300px, 100%); min-height: 190px; background: var(--card); border-radius: var(--radius); padding: 22px; display: flex; flex-direction: column; border-top: 6px solid var(--none); }
-  .tile.up { border-color: var(--up); }
-  .tile.down { background: var(--down); border-color: var(--down); color: var(--on-status); }
-  .tile.down .soft, .tile.down .state { color: inherit; }
-  .tile .name { font-size: clamp(1.4rem, 2.2vw, 2.3rem); line-height: 1.15; }
-  .tile .state { font-size: 1.2rem; margin-bottom: auto; }
-  .tile .row { margin: 18px 0 8px; font-size: 1.05rem; } .days { gap: 1px; }
-  .tile.down .days { background: var(--card); padding: 2px; }
-  .foot { border: 0; } .foot-in { padding-block: 4px 16px; padding-inline: 24px; }
+  .top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 32px; padding: 24px 28px 20px; }
+  h1 { font-size: 1.6rem; } .headline { font-size: 1.6rem; color: var(--status); }
+  .notices { padding-inline: 20px; }
+  .tiles { flex: 1; display: flex; flex-wrap: wrap; gap: 12px; padding: 0 20px; }
+  .tile { flex: 1 1 min(340px, 100%); min-height: 240px; background: var(--card); border-radius: var(--radius); padding: clamp(24px, 2.6vw, 44px); display: flex; flex-direction: column; gap: 20px; }
+  .tile.down { background: var(--down); color: var(--on-status); }
+  .tile.down :is(.soft, .axis, .state) { color: inherit; } .tile.down .days { background: var(--card); padding: 3px; border-radius: 3px; }
+  .tile .name { font-size: clamp(1.7rem, 3vw, 3.2rem); line-height: 1.05; letter-spacing: -.03em; } .tile .state { font-size: 1.35rem; margin-top: 8px; }
+  .tile .chart { flex: 1; display: flex; flex-direction: column; min-height: 90px; } .tile .chart svg { flex: 1; min-height: 60px; height: 0; }
+  .tile.down .chart { display: none; } .tile .row { font-size: 1.3rem; margin-top: auto; } .many .history .axis { display: none; } .many .days { gap: 1px; }
+  .one .tile .name { font-size: clamp(2.4rem, 7vw, 7rem); } .one .tile .state { font-size: 2rem; }
+  .foot-in { padding-inline: 28px; }
 </style>
 </head>
-<body class="{{status}}">
-<header>
-  <h1>{{>brand}}</h1>
-  <div><span class="headline">{{headline}}</span> {{#updated}}<span class="soft">Last checked {{updated}}</span>{{/updated}}</div>
-</header>
+<body class="{{status}} {{size}}">
+<header class="top"><h1>{{>brand}}</h1><p class="headline">{{headline}}</p><p class="soft checked">{{#updated}}Checked {{updated}}{{/updated}}{{^updated}}{{description}}{{/updated}}</p></header>
 <div class="notices">{{>maintenance}}</div>
 <main class="tiles">
   {{#sites}}
   <section class="tile {{status}}">
-    <p class="name">{{>siteName}}</p>
-    <p class="state {{status}}">{{statusText}}</p>
-    <div class="row soft"><span>{{uptime}}</span><span>{{response}}</span></div>
+    <div><p class="name">{{>siteName}}</p>{{>state}}</div>
+    {{>chart}}
+    <div class="row"><span>{{uptime}} <span class="soft">uptime</span></span><span>{{response}}</span></div>
     {{>days}}
   </section>
   {{/sites}}

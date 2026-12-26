@@ -3,62 +3,67 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{title}}: {{headline}}</title>
-<!-- A dark dashboard with a panel per site. -->
+<title>{{headline}}: {{title}}</title>
+<!-- A dark dashboard. Panels grow to fill the width when there are few sites. -->
 <style id="variables">
   :root {
     color-scheme: dark;
-    --bg: #181c24;
-    --card: #212733;
-    --ink: #edf0f5;
-    --soft: #a3acbb;
-    --line: #343d4c;
-    --accent: #8fb7f2;
-    --on-accent: #141820;
-    --up: #66c39c;
-    --partial: #e3b04c;
-    --down: #f48377;
-    --none: #3d4657;
-    --on-status: #141820;
-    --font: system-ui, -apple-system, "Segoe UI", sans-serif;
-    --heading-font: system-ui, -apple-system, "Segoe UI", sans-serif;
-    --radius: 6px;
-    --width: 1320px;
-    --bar-height: 24px;
+    --bg: #0e131b;
+    --card: #171e29;
+    --ink: #f0f4fa;
+    --soft: #9ba7bb;
+    --line: #283243;
+    --accent: #f0f4fa;
+    --on-accent: #0e131b;
+    --up: #4fd09b;
+    --partial: #efb44b;
+    --down: #ff7b7b;
+    --none: #37435a;
+    --on-status: #0e131b;
+    --font: "Uplight Sans", system-ui, sans-serif;
+    --heading-font: "Uplight Sans", system-ui, sans-serif;
+    --radius: 10px;
+    --width: 1400px;
+    --bar-height: 34px;
   }
 </style>
 <style>
-  body { font-variant-numeric: tabular-nums; }
-  main { padding-block: 32px 48px; }
-  header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px 32px; margin-bottom: 28px; }
-  h1 { font-size: 1.5rem; } h2 { font-size: 1.2rem; margin: 40px 0 4px; }
-  .headline { font-size: 1.15rem; font-weight: 600; color: var(--status); }
-  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(290px, 100%), 1fr)); gap: 16px; }
-  .panel { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; }
-  .panel.down { border-color: var(--down); }
-  .uptime { font-size: 2.3rem; font-weight: 300; line-height: 1.2; margin-top: 16px; }
-  .panel .days { margin-top: 18px; gap: 1px; }
+  .top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 14px 32px; padding-block: 28px; }
+  h1 { font-size: 1.35rem; }
+  .overall { text-align: right; } .headline { font-size: 1.25rem; color: var(--status); }
+  main { flex: 1; display: flex; flex-direction: column; padding-bottom: 32px; }
+  .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(330px, 100%), 1fr)); }
+  .panel { background: var(--card); border-radius: var(--radius); padding: 26px; display: flex; flex-direction: column; gap: 22px; }
+  .panel.down { box-shadow: inset 0 0 0 2px var(--down); }
+  .panel .name { font-size: 1.2rem; }
+  .uptime { font-size: 3.2rem; font-weight: 600; line-height: 1; letter-spacing: -.04em; } .figure p + p { margin-top: 6px; }
+  .panel .history { margin-top: auto; } .many .days { gap: 1px; }
+  .one .panel { padding: clamp(24px, 3.4vw, 48px); display: grid; grid-template-columns: minmax(230px, 1fr) minmax(0, 2.6fr); gap: 36px clamp(32px, 5vw, 80px); }
+  .one .panel .row { flex-direction: column; gap: 6px; } .one .panel .name { font-size: 1.6rem; }
+  .one .uptime { font-size: clamp(3.6rem, 7vw, 6rem); } .one .chart { grid-column: 2; grid-row: 1 / span 2; } .one .chart svg { height: clamp(150px, 26vh, 280px); }
+  .one .panel .history { grid-column: 1 / -1; } .one .figure { align-self: end; }
+  .incidents { margin-top: 44px; } h2 { margin-bottom: 14px; }
+  @media (max-width: 760px) { .overall { text-align: left; } .one .panel { display: flex; } }
 </style>
 </head>
-<body class="{{status}}">
+<body class="{{status}} {{size}}">
+<header class="wrap top">
+  <div><h1>{{>brand}}</h1><p class="soft">{{description}}</p></div>
+  <div class="overall"><p class="headline">{{headline}}</p><p class="soft checked">{{#updated}}Checked {{updated}}{{/updated}}{{^updated}}{{description}}{{/updated}}</p></div>
+</header>
 <main class="wrap">
-  <header>
-    <div><h1>{{>brand}}</h1><p class="soft">{{description}}</p></div>
-    <div><p class="headline">{{headline}}</p>{{#updated}}<p class="soft">Last checked {{updated}}</p>{{/updated}}</div>
-  </header>
   {{>maintenance}}
   <div class="grid">
     {{#sites}}
     <section class="panel {{status}}">
-      <div class="row"><span class="name">{{>siteName}}</span><span class="state {{status}}">{{statusText}}</span></div>
-      <p class="uptime">{{uptime}}</p>
-      <div class="row soft"><span>Uptime over {{period}}</span><span>{{response}}</span></div>
+      <div class="row"><span class="name">{{>siteName}}</span>{{>state}}</div>
+      <div class="figure"><p class="uptime">{{uptime}}</p><p class="soft">uptime over {{period}}</p></div>
+      {{>chart}}
       {{>days}}
     </section>
     {{/sites}}
   </div>
-  <h2>Incidents</h2>
-  {{>incidents}}
+  <section class="incidents"><h2>Incidents</h2>{{>incidents}}</section>
 </main>
 {{>footer}}
 </body>

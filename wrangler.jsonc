@@ -8,7 +8,10 @@
   "d1_databases": [{ "binding": "DB", "database_name": "uplight" }],
   // Sends requests from the form to addresses you've verified in Cloudflare.
   "send_email": [{ "name": "EMAIL" }],
-  // Browser code, served as it is instead of being bundled into the Worker.
-  "rules": [{ "type": "Text", "globs": ["**/*.client.js"], "fallthrough": true }],
+  // Browser code and fonts, served as they are instead of being bundled.
+  "rules": [
+    { "type": "Text", "globs": ["**/*.client.js"], "fallthrough": true },
+    { "type": "Data", "globs": ["**/*.woff2"], "fallthrough": true }
+  ],
   "observability": { "enabled": true }
 }

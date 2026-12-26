@@ -21,6 +21,16 @@ export const formatTime = (ms, timezone) =>
     hourCycle: "h23", timeZone: timezone, timeZoneName: "short",
   }).format(ms);
 
+// "Dec 26, 02:47 to 02:49 CST", without repeating what both ends share.
+export function formatRange(from, to, timezone) {
+  const start = formatTime(from, timezone);
+  const end = formatTime(to, timezone);
+  const [startDay, startClock] = start.split(", ");
+  const [endDay, endClock] = end.split(", ");
+  if (startDay !== endDay) return `${start} to ${end}`;
+  return `${startDay}, ${startClock.split(" ")[0]} to ${endClock}`;
+}
+
 // The value format of <input type="datetime-local">, such as 2026-12-26T01:53.
 export const toInput = (ms, timezone) =>
   formatter("sv-SE", {

@@ -29,3 +29,14 @@ export function variableDefaults(source) {
   for (const [, name, value] of variableStyles(source).matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)) values[name] ??= value.trim();
   return values;
 }
+
+// What the Look tab shows and inserts. Colors that change in dark mode come as
+// light-dark(a, b), so custom CSS doesn't force a light color on dark mode.
+export function variableValues(source) {
+  const values = variableDefaults(source);
+  const dark = variableStyles(source).split("prefers-color-scheme: dark")[1] ?? "";
+  for (const [, name, value] of dark.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)) {
+    if (values[name] !== value.trim()) values[name] = `light-dark(${values[name]}, ${value.trim()})`;
+  }
+  return values;
+}
