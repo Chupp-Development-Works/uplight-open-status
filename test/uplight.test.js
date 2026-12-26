@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
-import { createSession, isSignedIn, passwordMatches } from "../src/auth.js";
+import { createSession, hasAccess, isSignedIn, passwordMatches } from "../src/auth.js";
 import { advance, applyResults, probeAll } from "../src/check.js";
 import { newSiteId, validateConfig } from "../src/config.js";
 import { DAY_MS } from "../src/store.js";
@@ -143,4 +143,12 @@ test("passwords and sessions", async () => {
 
 test("manage pages escape values", () => {
   assert.equal(html`<b>${"<i>"}</b>${[html`<p>`, "&"]}${false}${undefined}`.text, "<b>&lt;i&gt;</b><p>&amp;");
+});
+
+test("Cloudflare login only counts for the chosen Access application", () => {
+  assert.equal(hasAccess({ aud: "abc" }, "abc"), true);
+  assert.equal(hasAccess({ aud: "other" }, "abc"), false);
+  assert.equal(hasAccess(undefined, "abc"), false);
+  assert.equal(hasAccess({ aud: "" }, ""), false);
+  assert.equal(hasAccess(undefined, undefined), false);
 });

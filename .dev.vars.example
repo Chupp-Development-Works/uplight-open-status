@@ -1,2 +1,5 @@
-# Password for /manage. Use at least 12 characters.
+# How to sign in to /manage. Fill in one and leave the other empty.
+# A password of at least 12 characters:
 ADMIN_PASSWORD=
+# Or, for Cloudflare login, the audience tag of your Access application:
+ACCESS_AUD=

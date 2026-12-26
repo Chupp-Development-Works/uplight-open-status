@@ -1,4 +1,4 @@
-import { clearAttempts, countAttempt, createSession, isSignedIn, MIN_PASSWORD_LENGTH, passwordMatches, sessionCookie } from "./auth.js";
+import { clearAttempts, countAttempt, createSession, hasAccess, isSignedIn, MIN_PASSWORD_LENGTH, passwordMatches, sessionCookie } from "./auth.js";
 import { probe } from "./check.js";
 import { lookProblem, MAX_SITES, newSiteId, siteProblem } from "./config.js";
 import * as pages from "./manage-pages.js";
@@ -29,10 +29,14 @@ function readSite(form) {
   return site;
 }
 
-export async function handleManage(request, env, { defaults, themes, renderPublic, onChange }) {
+export async function handleManage(request, env, { access, defaults, themes, renderPublic, onChange }) {
   const url = new URL(request.url);
   const password = env.ADMIN_PASSWORD ?? "";
-  if (password.length < MIN_PASSWORD_LENGTH) return send(pages.setupPage(password.length > 0), 503);
+  const useAccess = Boolean(env.ACCESS_AUD);
+  // With Cloudflare login on, the password is off. Otherwise an address that
+  // Access doesn't cover, such as workers.dev, would still offer the weaker way in.
+  if (useAccess && !hasAccess(access, env.ACCESS_AUD)) return send(pages.accessMissingPage(access?.aud), 403);
+  if (!useAccess && password.length < MIN_PASSWORD_LENGTH) return send(pages.setupPage(password.length > 0, access?.aud), 503);
 
   const isPost = request.method === "POST";
   if (!isPost && request.method !== "GET" && request.method !== "HEAD") return new Response("Method not allowed", { status: 405 });
@@ -54,19 +58,21 @@ export async function handleManage(request, env, { defaults, themes, renderPubli
   const [section = "", id, action, subId, subAction] = url.pathname.split("/").slice(2);
   await ensureSchema(db);
 
-  if (section === "login" && isPost) {
-    const ip = request.headers.get("CF-Connecting-IP") ?? "local";
-    if (!(await countAttempt(db, ip, now))) return send(pages.loginPage("Too many attempts. Try again in 15 minutes."), 429);
-    if (!(await passwordMatches(String(form.get("password") ?? ""), password))) return send(pages.loginPage("That password isn't right."), 401);
-    await clearAttempts(db, ip);
-    return redirect("/manage", null, { "Set-Cookie": sessionCookie(await createSession(password, now), url) });
+  if (!useAccess) {
+    if (section === "login" && isPost) {
+      const ip = request.headers.get("CF-Connecting-IP") ?? "local";
+      if (!(await countAttempt(db, ip, now))) return send(pages.loginPage("Too many attempts. Try again in 15 minutes."), 429);
+      if (!(await passwordMatches(String(form.get("password") ?? ""), password))) return send(pages.loginPage("That password isn't right."), 401);
+      await clearAttempts(db, ip);
+      return redirect("/manage", null, { "Set-Cookie": sessionCookie(await createSession(password, now), url) });
+    }
+    if (!(await isSignedIn(request, password, now))) return isPost ? redirect("/manage") : send(pages.loginPage(), 401);
+    if (section === "logout" && isPost) return redirect("/manage", null, { "Set-Cookie": sessionCookie("", url) });
+    if (section === "login") return redirect("/manage");
   }
-  if (!(await isSignedIn(request, password, now))) return isPost ? redirect("/manage") : send(pages.loginPage(), 401);
-  if (section === "logout" && isPost) return redirect("/manage", null, { "Set-Cookie": sessionCookie("", url) });
-  if (section === "login") return redirect("/manage");
 
   const settings = await loadSettings(db, defaults);
-  const ctx = { settings, message: url.searchParams.get("message") };
+  const ctx = { settings, account: useAccess ? await accessEmail(access) : null, message: url.searchParams.get("message") };
   const route = { db, now, isPost, form, settings, ctx, id, action, subId, subAction, themes };
   const save = async (changes) => {
     await saveSettings(db, { ...settings, ...changes });
@@ -83,6 +89,15 @@ export async function handleManage(request, env, { defaults, themes, renderPubli
   }
   if (isPost) onChange();
   return response ?? send(pages.notFoundPage(ctx), 404);
+}
+
+// Only used to show who is signed in, so a failed lookup isn't a problem.
+async function accessEmail(access) {
+  try {
+    return (await access.getIdentity())?.email ?? "Cloudflare login";
+  } catch {
+    return "Cloudflare login";
+  }
 }
 
 async function showSites({ db, ctx }) {

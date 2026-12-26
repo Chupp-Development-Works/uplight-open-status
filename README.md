@@ -10,7 +10,7 @@ It runs as a single Cloudflare Worker with a D1 database, and it fits in Cloudfl
 
 - [What it does](#what-it-does)
 - [Install](#install)
-- [Set the password](#set-the-password)
+- [Set up sign-in](#set-up-sign-in)
 - [Manage your page](#manage-your-page)
 - [Set it up from a file instead](#set-it-up-from-a-file-instead)
 - [Themes](#themes)
@@ -26,7 +26,7 @@ It runs as a single Cloudflare Worker with a D1 database, and it fits in Cloudfl
 - Marks a site down after two failed checks in a row, so a single dropped request isn't reported as an outage
 - Opens an incident when a site goes down and closes it when the site recovers
 - Shows current status, response time, daily history and uptime percentage
-- Includes a password-protected panel at `/manage` for sites, incidents, maintenance and themes
+- Includes a private panel at `/manage` for sites, incidents, maintenance and themes
 - Includes four themes, each a single HTML file
 
 ## Install
@@ -64,11 +64,28 @@ npm run deploy
 
 Open the `workers.dev` address that Cloudflare gives you. The page says "Waiting for the first check" until the first check runs, which can take a few minutes. The database is created by the first deploy, and its tables are created on first use.
 
-## Set the password
+## Set up sign-in
 
-The panel at `/manage` stays off until you set a password of at least 12 characters. Use a long, random one from a password manager.
+The panel at `/manage` stays off until you choose how to sign in. Pick one. If you set up both, only Cloudflare login works.
 
-In the Cloudflare dashboard, open the Worker's settings and add a variable of type **Secret** named `ADMIN_PASSWORD`. Or run this in the project folder:
+### Cloudflare login (recommended)
+
+This uses [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/), so there's no password to guess and nobody reaches the panel without signing in to Cloudflare first.
+
+1. In the Cloudflare dashboard, open **Zero Trust**. If you haven't used it before, finish its setup.
+2. Go to **Access controls**, then **Applications**, and create a new **Self-hosted** application.
+3. For the address, enter your status page's hostname, with `manage` as the path. Don't leave the path empty, or visitors will have to sign in to see the public page.
+4. Add an **Allow** policy that includes **Cloudflare Account Member**, or your own email address.
+5. Save, then open `/manage` and sign in. If no password is set, the page shows the application's audience tag. You can also find the tag in the application's settings.
+6. Add that tag to the Worker as a **Secret** named `ACCESS_AUD`. In a terminal: `npx wrangler secret put ACCESS_AUD`
+
+Reload `/manage` and you're in. Everyone the policy allows can change everything, so keep it narrow.
+
+Don't use the **Protect this Worker behind Access** switch with **All traffic** for this. It covers the whole Worker, including the public page.
+
+### Password
+
+Add a **Secret** named `ADMIN_PASSWORD` in the Worker's settings, with at least 12 characters. Use a long, random one from a password manager. In a terminal:
 
 ```sh
 npx wrangler secret put ADMIN_PASSWORD
@@ -78,7 +95,6 @@ Never put the password in `wrangler.jsonc` or anywhere else in the repository.
 
 - After five wrong passwords, an address has to wait 15 minutes.
 - You stay signed in for seven days. Changing the password signs everyone out.
-- For a second layer, put [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/) in front of `/manage` on your own domain.
 
 ## Manage your page
 
@@ -171,7 +187,9 @@ The domain must be on your Cloudflare account. Open the Worker in the dashboard,
 | The build fails with a permissions error for D1 | Give the build's API token D1 edit access, or deploy once from a terminal. |
 | The build fails because of the Worker name | Make the name in the dashboard match `name` in `wrangler.jsonc`. |
 | The deploy fails with a message starting `uplight.config.js:` | The rest of the message says which setting to fix. |
-| `/manage` says to set a password first | Add the `ADMIN_PASSWORD` secret. See [Set the password](#set-the-password). |
+| `/manage` says to set up sign-in first | Follow [Set up sign-in](#set-up-sign-in). |
+| `/manage` says "Sign-in blocked" | `ACCESS_AUD` is set, but Access isn't protecting the address you opened, or the tag is from another application. Compare both with the application in Zero Trust. |
+| Visitors have to sign in to see the status page | The Access application covers the whole address. Set its path to `manage`. |
 | Edits to `uplight.config.js` do nothing | Something was saved at `/manage`, which now holds the settings. Make the change there. |
 | A working site shows as down | Its firewall may block automated requests. Allow the user agent `Uplight`, or list the status code it returns in `expect`. |
 

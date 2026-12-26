@@ -17,6 +17,11 @@ const sign = async (secret, text) => crypto.subtle.sign("HMAC", await hmacKey(se
 const verify = async (secret, signature, text) =>
   crypto.subtle.verify("HMAC", await hmacKey(secret), signature, encoder.encode(text));
 
+// Cloudflare sets ctx.access only on requests that Access has authenticated.
+// Matching the audience ties it to the one Access application the owner chose,
+// so people let in by some other Access policy on the account aren't admins.
+export const hasAccess = (access, audience) => Boolean(audience) && access?.aud === audience.trim();
+
 export const passwordMatches = async (given, password) =>
   given.length > 0 && verify(password, await sign(given, "login"), "login");
 

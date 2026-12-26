@@ -53,10 +53,10 @@ const TABS = [["sites", "/manage", "Sites"], ["incidents", "/manage/incidents", 
 
 const problemNote = (problem) => problem && html`<p class="note bad" role="alert">${problem}</p>`;
 
-function shell({ settings, tab, title, message, problem }, body) {
+function shell({ settings, account, tab, title, message, problem }, body) {
   return page(title, html`<div class="top"><div class="wrap">
     <div class="bar"><span class="name">${settings.title}</span><div class="actions"><a href="/" target="_blank">View public page</a>
-      <form method="post" action="/manage/logout"><button class="small">Sign out</button></form></div></div>
+      ${account ? html`<span class="soft">${account}</span><a class="button small" href="/cdn-cgi/access/logout">Sign out</a>` : html`<form method="post" action="/manage/logout"><button class="small">Sign out</button></form>`}</div></div>
     <nav aria-label="Manage">${TABS.map(([id, href, label]) => html`<a href="${href}"${id === tab ? html` aria-current="page"` : ""}>${label}</a>`)}</nav>
   </div></div>
   <main class="wrap">${MESSAGES[message] && html`<p class="note" role="status">${MESSAGES[message]}</p>`}${problemNote(problem)}${body}</main>`);
@@ -65,11 +65,18 @@ function shell({ settings, tab, title, message, problem }, body) {
 const removeBox = (summary, warning, action) => html`<details><summary>${summary}</summary>
   <p>${warning}</p><form method="post" action="${action}"><button class="danger">${summary}</button></form></details>`;
 
-export const setupPage = (tooShort) => page("Set a password", html`<main class="wrap narrow"><div class="card">
-  <h1>Set a password first</h1>
-  <p style="margin-top:12px">${tooShort ? `The password is too short. It needs at least ${MIN_PASSWORD_LENGTH} characters.` : "This page stays off until you choose a password."}</p>
-  <p>In the Cloudflare dashboard, open this Worker's settings and add a <strong>secret</strong> named <code>ADMIN_PASSWORD</code> with at least ${MIN_PASSWORD_LENGTH} characters.</p>
-  <p>Or run this in the project folder:</p><p><code>npx wrangler secret put ADMIN_PASSWORD</code></p></div></main>`);
+const audienceHelp = (aud) => html`<p>Cloudflare login is working. To finish, add a <strong>secret</strong> named <code>ACCESS_AUD</code> to this Worker with this value:</p><p><code class="text">${aud}</code></p>`;
+
+export const setupPage = (tooShort, aud) => page("Set up sign-in", html`<main class="wrap narrow"><div class="card">
+  <h1 style="margin-bottom:12px">Set up sign-in first</h1>
+  ${aud ? audienceHelp(aud) : html`<p>${tooShort ? `The password is too short. It needs at least ${MIN_PASSWORD_LENGTH} characters.` : "This page stays off until you choose how to sign in."}</p>
+  <p><strong>Cloudflare login:</strong> protect the path <code>/manage</code> with Cloudflare Access, then come back here. This page will show you the last step.</p>
+  <p><strong>Password:</strong> in the Cloudflare dashboard, open this Worker's settings and add a <strong>secret</strong> named <code>ADMIN_PASSWORD</code> with at least ${MIN_PASSWORD_LENGTH} characters.</p>`}</div></main>`);
+
+export const accessMissingPage = (aud) => page("Sign-in blocked", html`<main class="wrap narrow"><div class="card">
+  <h1 style="margin-bottom:12px">Sign-in blocked</h1>
+  ${aud ? html`<p>You're signed in to Cloudflare, but through a different Access application than the one in <code>ACCESS_AUD</code>. If you recreated the application, update that secret to:</p><p><code class="text">${aud}</code></p>`
+    : html`<p>This page needs Cloudflare login, and Cloudflare Access isn't protecting this address. Open <code>/manage</code> on the address you set up in Access, or add this one there.</p>`}</div></main>`);
 
 export const loginPage = (problem) => page("Sign in", html`<main class="wrap narrow"><div class="card">
   <h1 style="margin-bottom:18px">Sign in to Uplight</h1>${problemNote(problem)}

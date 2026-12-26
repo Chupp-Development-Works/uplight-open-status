@@ -52,10 +52,11 @@ export default {
     await runChecks(env.DB, controller.scheduledTime);
   },
 
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const { pathname } = new URL(request.url);
     if (pathname === "/manage" || pathname.startsWith("/manage/")) {
       return handleManage(request, env, {
+        access: ctx.access,
         defaults,
         themes,
         renderPublic: (theme) => renderPublic(env.DB, Date.now(), theme),
