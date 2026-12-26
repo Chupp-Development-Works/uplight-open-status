@@ -2,7 +2,7 @@
 
 # Uplight
 
-An open source status page for your websites and services. Uplight checks each site every minute, keeps 90 days of uptime history, records incidents, and publishes it all on a page you can make your own.
+A status page for your websites and services, free for personal and noncommercial use with the full source code. Uplight checks each site every minute, keeps 90 days of uptime history, records incidents, and publishes it all on a page you can make your own.
 
 It runs as a single Cloudflare Worker with a D1 database and fits in Cloudflare's free plan. Because it doesn't run on your own server, the page stays up when your server goes down.
 
@@ -25,6 +25,7 @@ It runs as a single Cloudflare Worker with a D1 database and fits in Cloudflare'
 - [Troubleshooting](#troubleshooting)
 - [Work on it locally](#work-on-it-locally)
 - [Limits](#limits)
+- [License](#license)
 
 ## What it does
 
@@ -288,4 +289,14 @@ curl "http://localhost:8787/cdn-cgi/handler/scheduled?cron=*+*+*+*+*"   # run a 
 
 ## License
 
-MIT
+Uplight is source-available, not open source in the strict sense, because companies need permission.
+
+| Who | What you can do |
+| --- | --- |
+| Individuals, for personal and hobby use | Use it, change it and share it for free |
+| Charities, schools and government | Use it, change it and share it for free |
+| Companies, or anyone using it commercially | [Ask first](https://github.com/TheDrDano/uplight-open-status/issues) |
+
+The software is under the [PolyForm Noncommercial License 1.0.0](LICENSE.md). That file has the exact terms, and this table is only a summary.
+
+The Uplight name and icon aren't included in that license. See [BRAND.md](BRAND.md).
