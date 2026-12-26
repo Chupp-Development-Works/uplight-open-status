@@ -84,32 +84,42 @@ const REQUEST_PAGE = `<!doctype html>
 </body>
 </html>`;
 
+// A day for every site, or for one when `service` is set.
 const DAY_PAGE = `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{day}}: {{title}}</title>
+<title>{{#service}}{{name}}, {{/service}}{{day}}: {{title}}</title>
 <style>VARIABLES</style>
 <style>
   main { max-width: 820px; padding-block: clamp(28px, 5vh, 52px) 56px; }
   h1 { font-size: clamp(2rem, 5.5vw, 3.2rem); line-height: 1.06; letter-spacing: -.03em; margin: clamp(28px, 6vh, 56px) 0 20px; }
   .move { display: flex; flex-wrap: wrap; gap: 8px 26px; } .move a:last-child { margin-left: auto; }
   h2 { margin: 48px 0 16px; } .on-day { display: flex; justify-content: space-between; align-items: center; gap: 20px; padding: 16px 0; border-top: 1px solid var(--line); }
+  .on-day a { text-decoration-color: transparent; } .on-day a:hover { text-decoration-color: currentColor; } .service { font-size: 1.35rem; margin: clamp(28px, 6vh, 56px) 0 6px; } .service + h1 { margin-top: 0; }
+  .figures { display: flex; flex-wrap: wrap; gap: 14px 56px; margin: 36px 0; } .figures b { display: block; font-size: 2rem; line-height: 1.15; letter-spacing: -.02em; font-weight: 600; } .chart { margin-top: 32px; }
   .on-day .days { width: 12px; height: 34px; flex: none; margin-right: 18px; } .on-day .name { margin-right: auto; }
 </style>
 </head>
 <body>
 <main class="wrap">
   <p>{{>brand}}</p>
+  {{#service}}<div class="service name">{{>siteName}}</div>{{/service}}
   <h1>{{day}}</h1>
-  <nav class="move" aria-label="Days">{{#earlier}}<a href="{{earlier}}">Day before</a>{{/earlier}}{{#later}}<a href="{{later}}">Day after</a>{{/later}}<a href="/">Back to the status page</a></nav>
-  <h2>Services</h2>
-  {{#sites}}<div class="on-day"><span class="days" aria-hidden="true"><span class="{{status}}"{{#cut}} style="--ok:{{ok}}%"{{/cut}}></span></span><span class="name">{{name}}</span><span class="soft">{{summary}}</span></div>{{/sites}}
+  <nav class="move" aria-label="Days">{{#earlier}}<a href="{{earlier}}">Day before</a>{{/earlier}}{{#later}}<a href="{{later}}">Day after</a>{{/later}}{{#service}}<a href="{{dayHref}}">All services this day</a>{{/service}}<a href="/">Back to the status page</a></nav>
+  {{#service}}
+  {{#empty}}<p class="figures">{{empty}}</p>{{/empty}}
+  {{^empty}}<div class="figures">{{#figures}}<div><b>{{value}}</b><span class="soft">{{label}}</span></div>{{/figures}}</div>{{/empty}}
+  {{>days}}
+  {{>chart}}
+  {{/service}}
+  {{^service}}<h2>Services</h2>
+  {{#sites}}<div class="on-day"><span class="days" aria-hidden="true"><span class="{{status}}"{{#cut}} style="--ok:{{ok}}%"{{/cut}}></span></span><span class="name">{{>siteLogo}}<a href="{{href}}">{{name}}</a></span><span class="soft">{{summary}}</span></div>{{/sites}}{{/service}}
   <h2>What happened</h2>
   {{^incidents}}<p class="soft">No incidents on this day.</p>{{/incidents}}
   {{#incidents}}<article class="incident {{#ongoing}}ongoing{{/ongoing}}">
-    <div class="row"><h3>{{site}}</h3><span class="took">{{#ongoing}}Down for {{duration}} so far{{/ongoing}}{{^ongoing}}Resolved after {{duration}}{{/ongoing}}</span></div>
+    <div class="row"><h3>{{>siteLogo}}{{site}}</h3><span class="took">{{#ongoing}}Down for {{duration}} so far{{/ongoing}}{{^ongoing}}Resolved after {{duration}}{{/ongoing}}</span></div>
     <p>{{reason}}</p><p class="soft">{{>when}}</p>{{>updates}}
   </article>{{/incidents}}
 </main>

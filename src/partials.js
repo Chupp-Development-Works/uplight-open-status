@@ -2,11 +2,13 @@
 export const PARTIALS = {
   brand: `{{#home}}<a class="brand" href="{{home}}">{{/home}}{{^home}}<span class="brand">{{/home}}{{#logo}}<img class="logo" src="{{logo}}" alt="">{{/logo}}<span>{{title}}</span>{{#home}}</a>{{/home}}{{^home}}</span>{{/home}}`,
 
-  siteName: `{{#link}}<a href="{{link}}">{{name}}</a>{{/link}}{{^link}}{{name}}{{/link}}`,
+  siteLogo: `{{#siteLogo}}<img class="site-logo" src="{{siteLogo}}" alt="">{{/siteLogo}}`,
+
+  siteName: `{{>siteLogo}}{{#link}}<a href="{{link}}">{{name}}</a>{{/link}}{{^link}}{{name}}{{/link}}{{#about}}<span class="about">{{about}}</span>{{/about}}`,
 
   state: `<span class="state {{status}}">{{statusText}}</span>`,
 
-  days: `<div class="history"><div class="days" role="group" aria-label="{{uptime}} uptime over {{period}}">{{#days}}{{#href}}<a class="{{status}}"{{#cut}} style="--ok:{{ok}}%"{{/cut}} href="{{href}}"{{^last}} tabindex="-1"{{/last}} title="{{label}}"{{#info}} data-info="{{info}}"{{/info}}></a>{{/href}}{{^href}}<i title="{{label}}"></i>{{/href}}{{/days}}</div><div class="axis"><span>{{historyDays}} days ago</span>{{#removedNote}}<span>{{removedNote}}</span>{{/removedNote}}<span>Today</span></div></div>`,
+  days: `<div class="history"><div class="days" role="group" aria-label="{{uptime}} uptime over {{period}}">{{#days}}{{#href}}<a class="{{status}}"{{#cut}} style="--ok:{{ok}}%"{{/cut}} href="{{href}}"{{^last}} tabindex="-1"{{/last}}{{#here}} aria-current="date"{{/here}} title="{{label}}"{{#info}} data-info="{{info}}"{{/info}}></a>{{/href}}{{^href}}<i title="{{label}}"></i>{{/href}}{{/days}}</div><div class="axis"><span>{{historyDays}} days ago</span>{{#removedNote}}<span>{{removedNote}}</span>{{/removedNote}}<span>Today</span></div></div>`,
 
   chart: `{{#chart}}<figure class="chart"><svg viewBox="0 0 600 100" preserveAspectRatio="none" role="img" aria-label="Response time over the last hour. Average {{average}}, slowest {{slowest}}.">{{#gaps}}<rect class="gap" x="{{at}}" y="0" width="{{wide}}" height="100"/>{{/gaps}}<path class="area" d="{{area}}"/><path class="line" d="{{line}}"/></svg><figcaption class="axis"><span>Response time, last hour</span><span>Average {{average}}</span></figcaption></figure>{{/chart}}`,
 
@@ -24,7 +26,7 @@ export const PARTIALS = {
 
   incidents: `{{^incidents}}<p class="soft">Nothing to report in the last {{historyDays}} days.</p>{{/incidents}}
   {{#incidents}}<article class="incident {{#ongoing}}ongoing{{/ongoing}}">
-    <div class="row"><h3><a href="{{href}}">{{site}}</a></h3><span class="took">{{#ongoing}}Down for {{duration}} so far{{/ongoing}}{{^ongoing}}Resolved after {{duration}}{{/ongoing}}</span></div>
+    <div class="row"><h3>{{>siteLogo}}<a href="{{href}}">{{site}}</a></h3><span class="took">{{#ongoing}}Down for {{duration}} so far{{/ongoing}}{{^ongoing}}Resolved after {{duration}}{{/ongoing}}</span></div>
     <p>{{reason}}</p>
     <p class="soft">{{>when}}</p>
     {{>updates}}
@@ -55,6 +57,8 @@ a{color:inherit;text-decoration-color:color-mix(in srgb,currentColor 40%,transpa
 .logo{display:block;flex:none;height:40px;width:auto;max-width:180px;object-fit:contain}
 .row{display:flex;justify-content:space-between;align-items:baseline;gap:16px}
 .name{font-weight:600;overflow-wrap:anywhere}
+.site-logo{height:1.5em;width:auto;max-width:5em;object-fit:contain;vertical-align:-.4em;margin-right:.5em}
+.about{display:block;margin-top:4px;font-size:1rem;font-weight:400;line-height:1.45;letter-spacing:0;color:var(--soft)}
 .state{white-space:nowrap;font-weight:600;display:inline-flex;align-items:center;gap:.5em}.state::before{content:"";width:.6em;height:.6em;border-radius:50%;background:currentColor}
 .state.up{color:var(--up)}.state.down{color:var(--down)}.state.pending,.state.maintenance{color:var(--soft)}
 .days{display:flex;align-items:flex-end;gap:min(3px,.3%);height:var(--bar-height)}
@@ -62,6 +66,7 @@ a{color:inherit;text-decoration-color:color-mix(in srgb,currentColor 40%,transpa
 .days>.down:not([style]){background:var(--down)}
 .days>i,.days>.none{height:3px;background:var(--none)}
 .days>.removed{background:none;box-shadow:inset 0 0 0 1px var(--soft)}
+.days>[aria-current]{outline:2px solid var(--ink);outline-offset:2px}
 .days>a:hover,.days>a:focus-visible,.days>a.on{outline:2px solid var(--ink);outline-offset:2px}
 .pop{position:absolute;z-index:9;max-width:290px;padding:14px 18px;border-radius:min(var(--radius),12px);box-shadow:0 10px 34px #0004;background:var(--ink);color:var(--bg);font-size:.95rem;line-height:1.4;pointer-events:none}
 .pop p+p{margin-top:4px}.pop .day{font-weight:600;font-size:1.05rem}.pop .is{display:flex;align-items:center;gap:8px}.pop .is::before{content:"";flex:none;width:10px;height:10px;border-radius:3px;background:var(--mark)}.pop .is.removed::before{background:none;box-shadow:inset 0 0 0 1.5px currentColor}.pop::after{content:"";position:absolute;left:var(--tail);bottom:-5px;width:12px;height:12px;margin-left:-6px;background:inherit;rotate:45deg}.pop.below::after{bottom:auto;top:-5px}time[data-note]{cursor:help;text-decoration:underline dotted;text-underline-offset:.22em}.pop a{pointer-events:auto;display:inline-block;margin-top:8px;font-weight:600}

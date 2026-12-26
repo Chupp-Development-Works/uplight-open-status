@@ -270,3 +270,32 @@ test("the public feed names affected sites and gives away no addresses", () => {
   assert.equal(feed.maintenance[0].bannerFrom, new Date(NOW - 1 - 30 * DAY_MS).toISOString());
   assert.doesNotMatch(JSON.stringify(feed), /example\.com\/"[^}]*"url"|"url":"https:\/\/example\.com/);
 });
+
+test("a site's logo and description show in every theme, escaped", async () => {
+  const branded = view([site("web", { logo: 7, about: "Orders <now>" }), site("api")], { incidents: [{ id: 1, site_id: "web", reason: "Timed out", started_at: NOW - 60_000, ended_at: null }] });
+  assert.equal(branded.sites[0].siteLogo, "/brand/logo/web?v=7");
+  assert.equal(branded.sites[1].siteLogo, "");
+  assert.equal(branded.incidents[0].siteLogo, "/brand/logo/web?v=7");
+  for (const file of readdirSync(new URL("../themes/", import.meta.url)).filter((f) => f.endsWith(".html"))) {
+    const source = readFileSync(new URL(`../themes/${file}`, import.meta.url), "utf8");
+    const out = renderStatus({ t: { source } }, { ...DEFAULTS, theme: "t" }, branded);
+    assert.ok(out.includes('class="site-logo" src="/brand/logo/web?v=7"'), file);
+    assert.ok(out.includes("Orders &lt;now&gt;"), file);
+    assert.ok(!out.includes("/brand/logo/api"), file);
+  }
+});
+
+test("a day page can be about one site", () => {
+  const today = dayOf(NOW, "UTC");
+  const settings = { ...DEFAULTS, title: "T", sites: [site("web"), site("api")] };
+  const incident = (id, site_id) => ({ id, site_id, reason: "Timed out", started_at: NOW - 60_000, ended_at: NOW });
+  const data = { checkedAt: NOW, sites: {}, days: new Map([[today, { web: [100, 5], api: [100, 0] }]]), incidents: [incident(2, "api"), incident(1, "web")], updates: [], maintenance: [] };
+  const all = buildDay(settings, data, today, NOW);
+  assert.deepEqual([all.service, all.incidents.length, all.sites[0].href], [false, 2, `/day/${dayToText(today)}/web`]);
+  const one = buildDay(settings, data, today, NOW, "web");
+  assert.deepEqual(one.incidents.map((i) => i.site), ["web"]);
+  assert.deepEqual(one.service.figures.map((f) => f.value), ["95%", "100", duration(5 * 60_000)]);
+  assert.equal(one.earlier, `/day/${dayToText(today - 1)}/web`);
+  assert.equal(one.service.days.at(-1).href, `/day/${dayToText(today)}/web`);
+  assert.equal(buildDay(settings, data, today, NOW, "nope"), null);
+});

@@ -14,16 +14,18 @@ It runs as a single Cloudflare Worker with a D1 database and fits in Cloudflare'
 
 - [What it does](#what-it-does)
 - [Install](#install)
+- [First steps](#first-steps)
 - [Set up sign-in](#set-up-sign-in)
 - [Manage your page](#manage-your-page)
 - [What visitors see](#what-visitors-see)
 - [Themes](#themes)
 - [Branding and custom CSS](#branding-and-custom-css)
-- [Request form](#request-form)
+- [Request form and email](#request-form)
 - [Maintenance banner on your own websites](#maintenance-banner-on-your-own-websites)
 - [Set it up from a file instead](#set-it-up-from-a-file-instead)
 - [Make a theme](#make-a-theme)
 - [Use your own domain](#use-your-own-domain)
+- [Update Uplight](#update-uplight)
 - [Troubleshooting](#troubleshooting)
 - [Work on it locally](#work-on-it-locally)
 - [Limits](#limits)
@@ -35,7 +37,8 @@ It runs as a single Cloudflare Worker with a D1 database and fits in Cloudflare'
 - Opens an incident when a site goes down and closes it when the site recovers
 - Shows current status, a response time chart for the last hour, 90 days of history and uptime
 - Gives you a private manager at `/manage` with a live view of the page as you edit
-- Includes seven themes, your own branding, and custom CSS
+- Includes seven themes, your own branding, a logo for each site, and custom CSS
+- Shows a maintenance banner on your other websites, only on the ones affected
 - Takes requests from visitors, with spam protection, and forwards them by email or webhook
 
 ## Install
@@ -49,9 +52,8 @@ You need a free [Cloudflare account](https://dash.cloudflare.com/sign-up).
 3. Enter a password of at least 12 characters for `ADMIN_PASSWORD`. Keep the other defaults.
 4. Select the deploy button and wait for the build to finish.
 5. Open the `workers.dev` address you're given, add `/manage`, and sign in with that password.
-6. Add your sites.
 
-The first check can take a few minutes to show up.
+Then follow the [first steps](#first-steps).
 
 ### From a fork
 
@@ -59,7 +61,7 @@ The first check can take a few minutes to show up.
 2. In the Cloudflare dashboard, open **Workers & Pages** and select **Create application**.
 3. Choose **GitHub**, then your fork. Create a Worker, not a Pages project. Pages can't run scheduled checks.
 4. Leave the build command empty and keep the deploy command as `npx wrangler deploy`.
-5. Deploy, then [set up sign-in](#set-up-sign-in).
+5. Deploy, [set up sign-in](#set-up-sign-in), then follow the [first steps](#first-steps).
 
 Every push to your main branch then deploys automatically.
 
@@ -75,6 +77,16 @@ npx wrangler login
 npm run deploy
 npx wrangler secret put ADMIN_PASSWORD
 ```
+
+### First steps
+
+Everything here is done at `/manage`, with no code.
+
+1. **Add your sites.** On the **Sites** tab, select **Add a site**. Enter a name and an address, and use **Test now** to check that it answers. The first results can take a few minutes to appear.
+2. **Make it yours.** On the **Look** tab, set your name, logo and time zone, and pick a theme.
+3. **Use your own address.** [Add a domain](#use-your-own-domain), such as `status.example.com`.
+4. **Hear from visitors.** [Send requests to your inbox](#send-requests-by-email), or turn the form off.
+5. **Announce planned work.** Schedule it on the **Maintenance** tab, and [show a banner](#maintenance-banner-on-your-own-websites) on the websites it affects.
 
 ## Set up sign-in
 
@@ -92,6 +104,8 @@ This uses [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/)
 6. Add that tag to the Worker as a **Secret** named `ACCESS_AUD`. In a terminal: `npx wrangler secret put ACCESS_AUD`
 
 Reload `/manage` and you're in. Everyone the policy allows can change everything, so keep it narrow.
+
+The application should list only that one address. If it also lists the Worker itself or your hostname without a path, remove those entries.
 
 Don't use the **Protect this Worker behind Access** switch with **All traffic** for this. It covers the whole Worker, including the public page.
 
@@ -121,6 +135,8 @@ Open `/manage` on your status page's address and sign in. **Live view** slides o
 | Data | See what's stored, download all of it, or remove some of it. |
 | Look | Change the theme, branding, time zone and CSS. The live view updates as you type, before you save. |
 
+The manager keeps itself current. It checks for news every 5 seconds while its tab is in view, and never touches a form you're filling in.
+
 The bell shows the last 50 changes made in the manager, with who made them if you use Cloudflare login.
 
 Changes reach visitors within a minute. You don't need to deploy again.
@@ -132,7 +148,7 @@ On the **Data** tab you can remove days of history for one site or all of them, 
 ## What visitors see
 
 - The page updates itself every 30 seconds, without reloading.
-- Pointing at a day, or tapping it on a phone, shows the date, the uptime and what went wrong. Selecting it opens a page for that day, which you can link to.
+- Pointing at a day, or tapping it on a phone, shows the date, the uptime and what went wrong. Selecting it opens a page for that day, such as `/day/2026-12-26`. Selecting a service there shows only that one, at `/day/2026-12-26/website`. You can link to either.
 - Times appear in the visitor's own time zone. Pointing at one shows it in yours.
 - The browser tab's icon turns amber or red during an outage. If you've added a logo, it gets a red dot instead.
 
@@ -162,6 +178,8 @@ Pick one on the **Look** tab. All of them fill the screen, work on phones, give 
 On the **Look** tab you can set your name, logo, brand color, website link and footer text, and hide the "Powered by Uplight" and Manage links.
 
 Your logo is also the icon in the browser tab and in the manager. Without one, the Uplight icon is used, and its beam turns green, amber or red to match your status.
+
+Each site can have its own logo and a short description too. Add them where you edit the site, on the **Sites** tab. They show next to its name in every theme, and the logo also appears with its incidents.
 
 Custom CSS runs after the theme. These variables work in every theme, and the Look tab lists the current theme's value for each:
 
@@ -198,16 +216,33 @@ For a color, `light-dark(a, b)` sets one value for light mode and one for dark:
 
 ## Request form
 
-The **Submit a request** button opens a form where visitors can report a problem. Every request is saved on the **Requests** tab. To send them somewhere as well, open **Settings** there. You can also turn the form off.
+The **Submit a request** button opens a form where visitors can report a problem. Every request is saved on the **Requests** tab. To get them somewhere else as well, set up email or a webhook. You can turn the form off under **Settings** there.
 
-**By email.** This uses Cloudflare's email service, which is free for sending to your own verified addresses.
+### Send requests by email
 
-1. In the Cloudflare dashboard, set up email for a domain you own.
-2. Add your address as a destination address, and confirm it from the email you receive.
-3. In **Settings**, enter that address under **To**, and an address on your domain under **From**.
-4. Select **Save and send a test**.
+Uplight sends through your own Cloudflare account, to your own inbox. Nothing passes through anyone else's server, and there's no email password or API key to add. Sending to addresses you've verified is free on every Cloudflare plan.
 
-**By webhook.** Paste an address from Discord, Slack, Zapier, Make, n8n or your own Worker. Each request arrives as JSON:
+You need a domain on your Cloudflare account. A `workers.dev` address can't send email.
+
+> [!WARNING]
+> **Does this domain already receive email,** for example through Google Workspace, Microsoft 365 or your web host? Don't turn on Email Routing for it. Email Routing takes over the domain's incoming mail, and your current mailboxes would stop receiving. Use another domain, look into [a subdomain](https://developers.cloudflare.com/email-service/configuration/subdomains/), or [use a webhook](#send-requests-to-an-automation).
+
+1. In the Cloudflare dashboard, go to **Compute**, **Email Service**, then **Email Routing**. Select **Onboard Domain** and choose your domain. Cloudflare adds the DNS records for you.
+2. Still under Email Routing, add the address where you read your mail as a **destination address**. Cloudflare emails you a link. Open it to verify the address.
+3. In Uplight, go to `/manage`, open **Requests**, then **Settings**, and fill in both fields:
+
+   | Field | What to enter | Example |
+   | --- | --- | --- |
+   | **To** | The address you just verified | `you@gmail.com` |
+   | **From** | Any address on the domain from step 1. It doesn't need a mailbox. | `status@example.com` |
+
+4. Select **Save and send a test**, then check your inbox and your spam folder.
+
+If a visitor leaves their email, replying to the message goes straight to them. Requests are always saved in the manager first, so one that fails to send isn't lost. It's marked "Not forwarded", with the reason.
+
+### Send requests to an automation
+
+Paste a webhook address from Discord, Slack, Zapier, Make, n8n or your own Worker under **Settings**. You can use this together with email or instead of it. Each request arrives as JSON:
 
 ```json
 {
@@ -216,6 +251,10 @@ The **Submit a request** button opens a form where visitors can report a problem
   "request": { "id": 1, "about": "API", "email": "visitor@example.com", "message": "...", "sentAt": "2026-12-26T08:39:00.000Z" }
 }
 ```
+
+Treat the webhook address like a password. Anyone who has it can post to it.
+
+### Where requests go
 
 Requests arrive in the **Inbox**, and you can move them to **Archive** or **Done**. Each area can delete its requests after 30, 60 or 90 days, or never. At first, Done deletes after 30 days and the others never do. Change this under **Settings**.
 
@@ -256,8 +295,11 @@ sites: [
 | `name` | Yes | Name shown on the page. |
 | `url` | Yes | Address to check. It isn't shown on the page. |
 | `link` | No | Public link for the name. |
+| `about` | No | A short line under the name. |
 | `method` | No | `GET`, `HEAD` or `POST`. The default is `GET`. |
 | `expect` | No | Status codes that count as up. The default is anything from 200 to 399. |
+
+Logos are added at `/manage`, not in this file.
 
 Redirects aren't followed, so a redirect counts as up. To check the page behind a redirect, use its final address.
 
@@ -272,13 +314,13 @@ Copy a file in `themes/`, change it, add it to `themes/index.js`, and deploy. It
 {{>footer}}                    a shared piece
 ```
 
-Shared pieces: `brand`, `maintenance`, `incidents` and `footer` for the page, and `siteName`, `state`, `chart` and `days` inside `sites`. `checked` shows when the last check ran, in the visitor's time zone. Use `footer` to keep the request button and links.
+Shared pieces: `brand`, `maintenance`, `incidents` and `footer` for the page, and `siteName` (with the site's logo and description), `state`, `chart` and `days` inside `sites`. `checked` shows when the last check ran, in the visitor's time zone. Use `footer` to keep the request button and links.
 
 Put every variable from [the list above](#branding-and-custom-css) in a `<style id="variables">` block, so that branding and custom CSS work in your theme too. `npm test` checks this for you.
 
 **Page:** `title`, `description`, `headline`, `updated`, `historyDays`, `size` (`one`, `few` or `many` sites), `status` (`up`, `partial`, `down`, `maintenance`, `pending` or `delayed`), and `isUp`, `isPartial`, `isDown`, `isMaintenance`, `isPending`, `isDelayed`
 
-**Each of `sites`:** `id`, `name`, `link`, `statusText`, `uptime`, `summary` (such as `99.9% uptime over 90 days`), `period` (such as `90 days`), `response`, `days`, `status` (`up`, `down`, `maintenance` or `pending`), and `isUp`, `isDown`, `isMaintenance`, `isPending`
+**Each of `sites`:** `id`, `name`, `link`, `about`, `siteLogo` (its address, if there is one), `statusText`, `uptime`, `summary` (such as `99.9% uptime over 90 days`), `period` (such as `90 days`), `response`, `days`, `status` (`up`, `down`, `maintenance` or `pending`), and `isUp`, `isDown`, `isMaintenance`, `isPending`
 
 **Each of a site's `days`:** `date`, `label`, `ok` (percent up, for drawing the bar), `status` (`up`, `partial`, `down`, `removed` or `none`). A day is `down` at 5% downtime or more.
 
@@ -292,6 +334,26 @@ Themes can run scripts, so read one before you install it.
 
 The domain must be on your Cloudflare account. Open the Worker in the dashboard, go to its domain settings, and add a custom domain such as `status.example.com`.
 
+If you use Cloudflare login, protect `/manage` on the new address too.
+
+## Update Uplight
+
+Your settings and history are in the database, so an update doesn't touch them. New tables and columns are added for you.
+
+- **From a fork:** select **Sync fork** on GitHub. Cloudflare then deploys it.
+- **From the one-click button or a terminal:** in a copy of your repository, run the commands below. The first is only needed once.
+
+```sh
+git remote add uplight https://github.com/TheDrDano/uplight-open-status
+git fetch uplight
+git merge uplight/main --allow-unrelated-histories
+git push
+```
+
+If you installed from a terminal without Cloudflare's builds, finish with `npm run deploy`. If Git reports a conflict in `wrangler.jsonc`, keep your own Worker name and database id.
+
+To keep a copy of your data first, use **Download everything** on the **Data** tab.
+
 ## Troubleshooting
 
 | Problem | What to do |
@@ -302,7 +364,8 @@ The domain must be on your Cloudflare account. Open the Worker in the dashboard,
 | The deploy fails with a message starting `uplight.config.js:` | The rest of the message says which setting to fix. |
 | `/manage` says to set up sign-in first | Follow [Set up sign-in](#set-up-sign-in). |
 | `/manage` says "Sign-in blocked" | `ACCESS_AUD` is set, but Access isn't protecting the address you opened, or the tag is from another application. Compare both with the application in Zero Trust. |
-| A request says "Not forwarded" | The reason is shown beside it. For email, check that the To address is verified and the From domain is set up in Cloudflare. |
+| A request says "Not forwarded" | The reason is shown beside it. For email, check that the To address is verified, and that the From address is on a domain with Cloudflare email turned on. See [Send requests by email](#send-requests-by-email). |
+| The test email says it was sent but never arrives | Check your spam folder, then the activity log under Email Routing in the Cloudflare dashboard. |
 | Visitors have to sign in to see the status page | The Access application covers the whole address. Set its path to `manage`. |
 | Edits to `uplight.config.js` do nothing | Something was saved at `/manage`, which now holds the settings. Make the change there. |
 | A working site shows as down | Its firewall may block automated requests. Allow the user agent `Uplight`, or list the status code it returns in `expect`. |
@@ -323,6 +386,7 @@ curl "http://localhost:8787/cdn-cgi/handler/scheduled?cron=*+*+*+*+*"   # run a 
 - **It can't report a Cloudflare outage,** because it would be down too.
 - **Workers on the same domain.** Cloudflare blocks a Worker from fetching another Worker on the same zone unless that Worker uses a Custom Domain.
 - **Public addresses only.** It can't reach sites on a private network.
+- **An open manager tab uses requests.** It asks for news every 5 seconds while it's in view, about 17,000 requests over a full day out of the free plan's 100,000. Background tabs use none.
 - **No alerts yet.** Uplight shows outages but doesn't message you about them.
 
 ## License

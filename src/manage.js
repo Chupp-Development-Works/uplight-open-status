@@ -5,7 +5,7 @@ import appJs from "./manage.client.js";
 import { LEAD_DAYS, lookProblem, MAX_SITES, newSiteId, requestsProblem, siteProblem } from "./config.js";
 import * as pages from "./manage-pages.js";
 import { forward } from "./notify.js";
-import { AREAS, ensureSchema, exportAll, loadForPage, loadSettings, logActivity, removeData, saveSettings } from "./store.js";
+import { AREAS, ensureSchema, exportAll, loadForPage, loadSettings, loadVersion, logActivity, removeAsset, removeData, saveAsset, saveSettings } from "./store.js";
 import { dayOf, dayToText, fromInput, textToDay, toInput } from "./time.js";
 import { buildChart, buildSites } from "./view.js";
 import { variableDefaults, variableValues } from "./variables.js";
@@ -30,10 +30,20 @@ const text = (form, name) => String(form.get(name) ?? "").replace(/\r\n/g, "\n")
 
 function readSite(form) {
   const site = { name: text(form, "name"), url: text(form, "url") };
+  if (text(form, "about")) site.about = text(form, "about");
   if (text(form, "link")) site.link = text(form, "link");
   if (text(form, "method") !== "GET") site.method = text(form, "method");
   if (text(form, "expect")) site.expect = text(form, "expect").split(/[\s,]+/).filter(Boolean).map(Number);
   return site;
+}
+
+// The uploaded file, if there is one, or what's wrong with it.
+function readLogo(form) {
+  const file = form.get("logo");
+  if (typeof file !== "object" || !file?.size) return {};
+  if (!LOGO_TYPES.includes(file.type)) return { problem: "The logo must be a PNG, JPEG, WebP or SVG." };
+  if (file.size > MAX_LOGO_BYTES) return { problem: "Keep the logo under 200 KB." };
+  return { file };
 }
 
 export async function handleManage(request, env, { access, defaults, themes, renderPreview, serveLogo, onChange }) {
@@ -80,7 +90,8 @@ export async function handleManage(request, env, { access, defaults, themes, ren
 
   if (section === "app.js") return new Response(appJs, { headers: { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } });
   if (section === "cloudflare.png") return new Response(cloudflareCloud, { headers: { "Content-Type": "image/png", "Cache-Control": "private, max-age=86400" } });
-  if (section === "logo") return serveLogo();
+  if (section === "live.json") return Response.json(await loadVersion(db, now), { headers: { "Cache-Control": "no-store" } });
+  if (section === "logo") return serveLogo(id);
   if (section === "preview") {
     const changes = isPost ? readLook(form) : {};
     // Half-typed values are left out, so the view never breaks while editing.
@@ -130,7 +141,7 @@ async function showSites({ db, ctx }) {
   return send(pages.sitesPage(ctx, states, charts));
 }
 
-async function sites({ log, settings, ctx, isPost, form, id, action }, save) {
+async function sites({ log, db, now, settings, ctx, isPost, form, id, action }, save) {
   const list = settings.sites;
   const isNew = id === "new" && !list.some((s) => s.id === "new");
   const index = list.findIndex((s) => s.id === id);
@@ -140,6 +151,7 @@ async function sites({ log, settings, ctx, isPost, form, id, action }, save) {
 
   if (action === "remove" && !isNew) {
     await save({ sites: list.filter((s) => s.id !== id) });
+    await removeAsset(db, `site:${id}`);
     await log(`Removed the site ${list[index].name}`);
     return redirect("/manage", "removed");
   }
@@ -157,10 +169,19 @@ async function sites({ log, settings, ctx, isPost, form, id, action }, save) {
 
   const site = readSite(form);
   site.id = isNew ? newSiteId(site.name, list) : id;
-  const options = { id: isNew ? undefined : id };
-  const problem = siteProblem(site) ?? (isNew && list.length >= MAX_SITES ? `The limit is ${MAX_SITES} sites.` : null);
+  const { file, problem: logoProblem } = readLogo(form);
+  if (!isNew && list[index].logo) site.logo = list[index].logo;
+  const options = { id: isNew ? undefined : id, lostFile: Boolean(file) };
+  const problem = siteProblem(site) ?? logoProblem ?? (isNew && list.length >= MAX_SITES ? `The limit is ${MAX_SITES} sites.` : null);
   if (problem) return send(pages.sitePage({ ...ctx, problem }, { ...site, expect: text(form, "expect") }, options), 400);
   if (text(form, "action") === "test") return send(pages.sitePage(ctx, site, { ...options, result: await probe(site) }));
+  if (file) {
+    await saveAsset(db, `site:${site.id}`, file);
+    site.logo = now;
+  } else if (form.has("removeLogo")) {
+    await removeAsset(db, `site:${site.id}`);
+    delete site.logo;
+  }
   await save({ sites: isNew ? [...list, site] : list.with(index, site) });
   await log(isNew ? `Added the site ${site.name}` : `Edited the site ${site.name}`);
   return redirect("/manage", "saved");
@@ -187,21 +208,14 @@ async function look({ log, db, now, settings, ctx, isPost, form, themes }, save)
   if (!isPost) return send(pages.lookPage(ctx, settings, list));
 
   const values = readLook(form);
-  const file = form.get("logo");
-  const hasFile = typeof file === "object" && file?.size > 0;
-  const problem =
-    lookProblem(values, themes) ??
-    (hasFile && !LOGO_TYPES.includes(file.type) ? "The logo must be a PNG, JPEG, WebP or SVG." : null) ??
-    (hasFile && file.size > MAX_LOGO_BYTES ? "Keep the logo under 200 KB." : null);
+  const { file, problem: logoProblem } = readLogo(form);
+  const problem = lookProblem(values, themes) ?? logoProblem;
   if (problem) return send(pages.lookPage({ ...ctx, problem }, { ...settings, ...values, logo: settings.logo }, list), 400);
-  if (hasFile) {
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    let binary = "";
-    for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
-    await db.prepare("INSERT INTO assets (name, type, data) VALUES ('logo', ?1, ?2) ON CONFLICT (name) DO UPDATE SET type = ?1, data = ?2").bind(file.type, btoa(binary)).run();
+  if (file) {
+    await saveAsset(db, "logo", file);
     values.logo = now;
   } else if (form.has("removeLogo")) {
-    await db.prepare("DELETE FROM assets WHERE name = 'logo'").run();
+    await removeAsset(db, "logo");
   }
   await save(values);
   const labels = { title: "name", description: "description", theme: "theme", timezone: "time zone", accent: "color", home: "website link", footer: "footer text", poweredBy: "footer links", manageLink: "footer links", css: "custom CSS", logo: "logo" };

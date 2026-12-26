@@ -93,6 +93,8 @@ export const buildBrand = (settings) => ({
   requestsOpen: settings.requests.open,
 });
 
+const siteLogo = (site) => (site?.logo ? `/brand/logo/${site.id}?v=${site.logo}` : "");
+
 const MARKED = "data removed";
 
 // What one day looks like for one site.
@@ -109,6 +111,7 @@ function describeIncident(i, names, updates, settings, now) {
   const time = (ms) => formatTime(ms, settings.timezone);
   return {
     site: names.get(i.site_id),
+    siteLogo: siteLogo(settings.sites.find((s) => s.id === i.site_id)),
     reason: plainReason(i.reason),
     startedAt: i.started_at,
     endedAt: i.ended_at ?? "",
@@ -172,6 +175,8 @@ export function buildSites(settings, data, now) {
       id: site.id,
       name: site.name,
       link: site.link,
+      siteLogo: siteLogo(site),
+      about: site.about ?? "",
       status,
       statusText: SITE_TEXT[status],
       ...flags(status, ["up", "down", "maintenance", "pending"]),
@@ -186,28 +191,56 @@ export function buildSites(settings, data, now) {
   });
 }
 
-// One day in detail, or null if it's outside the history.
-export function buildDay(settings, data, day, now) {
+// The extra detail when a day page is about one site.
+function describeServiceDay(settings, data, now, siteId, day) {
+  const site = buildSites(settings, data, now).find((s) => s.id === siteId);
+  const [total, down, removed] = data.days.get(day)?.[siteId] ?? [0, 0];
+  const text = dayToText(day);
+  return {
+    ...site,
+    // One check a minute, so failed checks are minutes of downtime.
+    figures: total
+      ? [
+          { value: percent(total, down), label: "uptime" },
+          { value: total.toLocaleString("en-US"), label: total === 1 ? "check" : "checks" },
+          { value: down ? duration(down * 60_000) : "None", label: "downtime" },
+        ]
+      : [],
+    historyDays: HISTORY_DAYS,
+    empty: total ? "" : removed ? "The data for this day was removed." : "There were no checks on this day.",
+    days: site.days.map((d) => ({ ...d, href: d.href && `${d.href}/${siteId}`, here: d.text === text })),
+    chart: day === dayOf(now, settings.timezone) && site.chart,
+  };
+}
+
+// One day in detail, for every site or just one. Null if there is no such page.
+export function buildDay(settings, data, day, now, siteId) {
   const today = dayOf(now, settings.timezone);
   if (!(day <= today && day > today - HISTORY_DAYS)) return null;
   const names = new Map(settings.sites.map((s) => [s.id, s.name]));
+  if (siteId && !names.has(siteId)) return null;
   const record = data.days.get(day);
+  const text = dayToText(day);
+  const pageFor = (d) => `/day/${dayToText(d)}${siteId ? `/${siteId}` : ""}`;
   const incidents = visibleIncidents(data, names, now)
+    .filter((i) => !siteId || i.site_id === siteId)
     .filter((i) => dayOf(i.started_at, settings.timezone) <= day && dayOf(i.ended_at ?? now, settings.timezone) >= day)
     .map((i) => describeIncident(i, names, data.updates, settings, now));
   return {
     ...buildBrand(settings),
     day: longDate.format(day * DAY_MS),
     isToday: day === today,
+    dayHref: `/day/${text}`,
+    service: siteId ? describeServiceDay(settings, data, now, siteId, day) : false,
     sites: settings.sites.map((site) => {
       const counts = record?.[site.id];
       const { status, ok, label } = describeDay(counts, "");
-      const text = label.slice(2);
-      return { name: site.name, status, ok, cut: ok > 0 && ok < 100, summary: text[0].toUpperCase() + text.slice(1) };
+      const summary = label.slice(2);
+      return { name: site.name, siteLogo: siteLogo(site), href: `/day/${text}/${site.id}`, status, ok, cut: ok > 0 && ok < 100, summary: summary[0].toUpperCase() + summary.slice(1) };
     }),
     incidents,
-    earlier: day - 1 > today - HISTORY_DAYS ? `/day/${dayToText(day - 1)}` : "",
-    later: day < today ? `/day/${dayToText(day + 1)}` : "",
+    earlier: day - 1 > today - HISTORY_DAYS ? pageFor(day - 1) : "",
+    later: day < today ? pageFor(day + 1) : "",
   };
 }
 

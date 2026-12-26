@@ -280,9 +280,56 @@ async function refresh() {
 }
 const wide = matchMedia("(min-width: 1001px)").matches;
 setOpen(wide && (remembered() ? remembered() === "open" : app.dataset.tab === "look"));
-setInterval(() => {
-  if (!document.hidden) refresh();
-}, 30_000);
+
+// Keeps this page current. A tiny JSON answer says whether anything is new, and
+// only then is the page fetched and the parts marked data-live swapped in. Forms
+// are never marked, so nothing you're typing is touched.
+const LIVE_MS = 5_000;
+const regions = () => document.querySelectorAll("[data-live]");
+const lastHtml = new Map([...regions()].map((region) => [region.id, region.innerHTML]));
+let version = null;
+let asking = false;
+
+async function update() {
+  const next = new DOMParser().parseFromString(await (await fetch(location.href, { cache: "no-store" })).text(), "text/html");
+  let skipped = false;
+  for (const region of regions()) {
+    const fresh = next.getElementById(region.id);
+    if (!fresh || fresh.innerHTML === lastHtml.get(region.id)) continue;
+    // Replacing a button under a click, or one reached by keyboard, would lose it.
+    if (region.matches(":active") || region.contains(document.activeElement)) {
+      skipped = true;
+      continue;
+    }
+    lastHtml.set(region.id, fresh.innerHTML);
+    region.replaceChildren(...fresh.childNodes);
+    tip.hidden = true;
+  }
+  paintPicked();
+  return !skipped;
+}
+
+async function poll() {
+  if (document.hidden || asking) return;
+  asking = true;
+  try {
+    const response = await fetch("/manage/live.json", { cache: "no-store" });
+    if (!response.ok) return;
+    const now = (await response.json()).version;
+    if (version === null) version = now;
+    else if (now !== version) {
+      if (await update()) version = now;
+      refresh();
+    }
+  } catch {
+    // Offline or signed out. The next try is in a few seconds.
+  } finally {
+    asking = false;
+  }
+}
+poll();
+setInterval(poll, LIVE_MS);
+document.addEventListener("visibilitychange", poll);
 
 // Puts a logo that hasn't been uploaded yet into the preview.
 function showLogo(page) {
@@ -298,22 +345,57 @@ function showLogo(page) {
 }
 
 // Data tab: click a day to pick it, shift-click to pick a range.
-for (const strip of document.querySelectorAll(".strip")) {
-  strip.addEventListener("click", (event) => {
-    const day = event.target.dataset.day;
-    if (!day || event.target.classList.contains("none")) return;
-    const [site, from, to] = ["site", "from", "to"].map((id) => document.getElementById(id));
-    const extend = event.shiftKey && site.value === strip.dataset.site;
-    site.value = strip.dataset.site;
-    if (!extend) from.value = to.value = day;
-    else if (day < from.value) from.value = day;
-    else to.value = day;
-    for (const field of [from, to]) field.dispatchEvent(new Event("input"));
-    for (const bar of document.querySelectorAll(".strip i")) {
-      bar.classList.toggle("picked", bar.parentElement === strip && bar.dataset.day >= from.value && bar.dataset.day <= to.value);
-    }
-  });
+let picked = null;
+function paintPicked() {
+  if (!picked) return;
+  for (const bar of document.querySelectorAll(".strip i")) {
+    bar.classList.toggle("picked", bar.parentElement.dataset.site === picked.site && bar.dataset.day >= picked.from && bar.dataset.day <= picked.to);
+  }
 }
+document.addEventListener("click", (event) => {
+  const strip = event.target.closest(".strip");
+  const day = event.target.dataset.day;
+  if (!strip || !day || event.target.classList.contains("none")) return;
+  const [site, from, to] = ["site", "from", "to"].map((id) => document.getElementById(id));
+  const extend = event.shiftKey && site.value === strip.dataset.site;
+  site.value = strip.dataset.site;
+  if (!extend) from.value = to.value = day;
+  else if (day < from.value) from.value = day;
+  else to.value = day;
+  for (const field of [from, to]) field.dispatchEvent(new Event("input"));
+  picked = { site: site.value, from: from.value, to: to.value };
+  paintPicked();
+});
+
+// The logo box, on the Look tab and on each site.
+function pickLogo(onPick) {
+  const drop = document.getElementById("drop");
+  const input = document.getElementById("logo");
+  const name = document.getElementById("logo-name");
+  input.addEventListener("change", () => {
+    const file = input.files[0];
+    if (!file) return;
+    const problem = !input.accept.split(",").includes(file.type) ? "That isn't a PNG, JPEG, WebP or SVG." : file.size > 200 * 1024 ? "That file is over 200 KB. Try a smaller one." : "";
+    if (problem) {
+      input.value = "";
+      name.textContent = problem;
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      drop.querySelector(".tiles").hidden = false;
+      for (const image of drop.querySelectorAll("img")) image.src = reader.result;
+      name.textContent = `${file.name}, ready to save`;
+      if (input.form.elements.removeLogo) input.form.elements.removeLogo.checked = false;
+      onPick?.(reader.result);
+    };
+    reader.readAsDataURL(file);
+  });
+  // The file input covers the whole box, so the browser handles the drop itself.
+  for (const type of ["dragenter", "dragover"]) drop.addEventListener(type, () => drop.classList.add("over"));
+  for (const type of ["dragleave", "drop"]) drop.addEventListener(type, () => drop.classList.remove("over"));
+}
+if (!form && document.getElementById("drop")) pickLogo();
 
 if (form) {
   // The save button appears once there is something to save.
@@ -365,31 +447,10 @@ if (form) {
   });
   compareZones();
 
-  const drop = document.getElementById("drop");
-  const input = form.elements.logo;
-  const logoName = document.getElementById("logo-name");
-  input.addEventListener("change", () => {
-    const file = input.files[0];
-    if (!file) return;
-    const problem = !input.accept.split(",").includes(file.type) ? "That isn't a PNG, JPEG, WebP or SVG." : file.size > 200 * 1024 ? "That file is over 200 KB. Try a smaller one." : "";
-    if (problem) {
-      input.value = "";
-      logoName.textContent = problem;
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => {
-      newLogo = reader.result;
-      for (const image of drop.querySelectorAll("img")) image.src = newLogo;
-      logoName.textContent = `${file.name}, ready to save`;
-      if (form.elements.removeLogo) form.elements.removeLogo.checked = false;
-      changed();
-    };
-    reader.readAsDataURL(file);
+  pickLogo((data) => {
+    newLogo = data;
+    changed();
   });
-  // The file input covers the whole box, so the browser handles the drop itself.
-  for (const type of ["dragenter", "dragover"]) drop.addEventListener(type, () => drop.classList.add("over"));
-  for (const type of ["dragleave", "drop"]) drop.addEventListener(type, () => drop.classList.remove("over"));
 
   const css = form.elements.css;
   for (const button of document.querySelectorAll(".insert")) {

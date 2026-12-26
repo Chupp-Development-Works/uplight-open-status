@@ -130,6 +130,30 @@ export async function deleteOldRequests(db, now, keepDays) {
     db.prepare("DELETE FROM requests WHERE done = ? AND MAX(moved_at, created_at) < ?").bind(AREAS[area], now - keepDays[area] * DAY_MS)));
 }
 
+// Changes whenever something the manager shows might have. An open tab asks for
+// it every few seconds, so it's one small query.
+export async function loadVersion(db, now) {
+  const row = await db.prepare(`SELECT
+    (SELECT checked_at FROM state WHERE id = 1) AS checked,
+    (SELECT MAX(id) FROM activity) AS activity,
+    (SELECT MAX(id) FROM requests) AS request,
+    (SELECT COUNT(*) FROM requests WHERE done = 0) AS waiting`).first();
+  const late = row.checked !== null && now - row.checked > 5 * 60_000;
+  return { version: [row.checked, late, row.activity, row.request, row.waiting].join("-") };
+}
+
+// Uploaded images. The owner's is called "logo", a site's is "site:" and its id.
+export async function saveAsset(db, name, file) {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
+  await db.prepare("INSERT INTO assets (name, type, data) VALUES (?1, ?2, ?3) ON CONFLICT (name) DO UPDATE SET type = ?2, data = ?3").bind(name, file.type, btoa(binary)).run();
+}
+
+export async function removeAsset(db, name) {
+  await db.prepare("DELETE FROM assets WHERE name = ?").bind(name).run();
+}
+
 const ACTIVITY_KEPT = 200;
 
 export async function logActivity(db, at, who, what) {

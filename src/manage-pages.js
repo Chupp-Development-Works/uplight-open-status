@@ -76,6 +76,7 @@ const CSS = html`<style>${raw(FONT_CSS)}
   .item > div:first-child { flex: 1 1 150px; min-width: 0; overflow-wrap: anywhere; } .name { font-weight: 600; font-size: 1.06rem; }
   .spark { width: 120px; height: 34px; flex: none; } .spark path { fill: none; stroke: var(--good); stroke-width: 1.75; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; } .spark rect { fill: var(--bad); opacity: .4; }
   .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; } form { margin: 0; }
+  .site-logo { height: 1.7em; width: auto; max-width: 6em; object-fit: contain; vertical-align: -.5em; margin-right: .6em; }
   .state { font-weight: 600; display: inline-flex; align-items: center; gap: .45em; margin-left: 6px; } .state::before { content: ""; width: .55em; height: .55em; border-radius: 50%; background: currentColor; }
   .up { color: var(--good); } .down { color: var(--bad); font-weight: 600; } .pending, .maintenance { color: var(--soft); }
   label, legend { display: block; font-weight: 600; margin-bottom: 6px; padding: 0; } .field { margin-bottom: 22px; } fieldset { border: 0; padding: 0; margin: 0 0 20px; min-width: 0; }
@@ -127,10 +128,10 @@ function shell({ settings, account, activity, now, tab, title, message, toast = 
   const icon = iconFor(settings);
   return page(title, html`<div class="app has-view" data-tab="${tab}">
   <div class="side"><div class="who"><img src="${icon}" alt=""><span>${settings.title}</span></div>
-    <nav aria-label="Manage">${TABS.map(([id, href, label]) => html`<a href="${href}"${id === tab ? html` aria-current="page"` : ""}>${label}${id === "requests" && waiting > 0 && html`<span class="count" aria-label="${waiting} open">${waiting}</span>`}</a>`)}</nav>
+    <nav aria-label="Manage">${TABS.map(([id, href, label]) => html`<a href="${href}"${id === tab ? html` aria-current="page"` : ""}>${label}${id === "requests" && html`<span id="live-count" data-live>${waiting > 0 && html`<span class="count" aria-label="${waiting} open">${waiting}</span>`}</span>`}</a>`)}</nav>
     <div class="side-end"><a href="/" target="_blank">Open status page</a>
       <details class="me bell"><summary><span class="face">${BELL}</span><span class="who-am-i">Activity</span></summary>
-        <div class="menu">${activity.length === 0 ? html`<p class="soft" style="margin:8px 0">Nothing yet. Changes you make here are listed for you to look back on.</p>` : html`<ol>${activity.map((a) => html`<li>${a.what}<br><span class="soft">${now - a.at < 60_000 ? "Just now" : formatTime(a.at, settings.timezone)}${a.who && `, ${a.who}`}</span></li>`)}</ol>`}</div></details>
+        <div class="menu" id="live-activity" data-live>${activity.length === 0 ? html`<p class="soft" style="margin:8px 0">Nothing yet. Changes you make here are listed for you to look back on.</p>` : html`<ol>${activity.map((a) => html`<li>${a.what}<br><span class="soft">${now - a.at < 60_000 ? "Just now" : formatTime(a.at, settings.timezone)}${a.who && `, ${a.who}`}</span></li>`)}</ol>`}</div></details>
       <details class="me"><summary><span class="face">${account ? CLOUDFLARE : UPLIGHT}</span><span class="who-am-i">${account ?? "Account"}</span></summary>
         <div class="menu"><p class="soft" style="margin-bottom:2px">Signed in with ${account ? "Cloudflare" : "the password"}</p>${account && html`<p class="name">${account}</p>`}
           ${account ? html`<a class="button" href="/cdn-cgi/access/logout">Sign out</a>` : html`<form method="post" action="/manage/logout" style="margin-top:12px"><button>Sign out</button></form>`}</div></details></div></div>
@@ -164,34 +165,47 @@ export const loginPage = (problem) => page("Sign in", html`<main class="narrow">
     <input id="password" name="password" type="password" autocomplete="current-password" required autofocus></div>
     <button class="primary">Sign in</button></form></div></main>`);
 
+const siteLogo = (site) => site.logo && html`<img class="site-logo" src="/manage/logo/${site.id}?v=${site.logo}" alt="">`;
+
+// `src` is empty until there is something to show.
+const logoDrop = (src, label) => html`<div class="drop" id="drop"><div class="tiles"${!src && html` hidden`}><span><img${src && html` src="${src}"`} alt="The logo on white"></span><span><img${src && html` src="${src}"`} alt="The logo on black"></span></div>
+        <b id="logo-name" role="status">${label}</b>
+        <input id="logo" name="logo" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" aria-label="Choose a logo"></div>`;
+
 const ARROW = { up: html`<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13V3M3.5 7.500 8 3l4.500 4.500"/></svg>`, down: html`<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3.5 8.500 8 13l4.500-4.500"/></svg>` };
 
 export function sitesPage(ctx, states, charts) {
   const { sites } = ctx.settings;
   return shell({ ...ctx, tab: "sites", title: "Sites" }, html`
   <div class="head"><h1>Sites</h1>${sites.length < MAX_SITES ? html`<a class="button primary" href="/manage/sites/new">Add a site</a>` : html`<span class="soft">You've reached the limit of ${MAX_SITES} sites.</span>`}</div>
-  ${sites.length === 0 ? html`<div class="card"><p>No sites yet.</p><p class="soft">Add the first one and Uplight checks it every minute.</p></div>` : html`<div class="modules">${sites.map((site, i) => {
+  <div id="live-sites" data-live>${sites.length === 0 ? html`<div class="card"><p>No sites yet.</p><p class="soft">Add the first one and Uplight checks it every minute.</p></div>` : html`<div class="modules">${sites.map((site, i) => {
     const status = states[site.id]?.status ?? "pending";
     const chart = charts[site.id];
     return html`<section class="card site-card">
-      <div><div class="row"><span class="name">${site.name}</span><span class="state ${status}">${STATUS[status]}</span></div><p class="soft url">${site.url}</p></div>
+      <div><div class="row"><span class="name">${siteLogo(site)}${site.name}</span><span class="state ${status}">${STATUS[status]}</span></div><p class="soft url">${site.url}</p></div>
       ${chart ? html`<svg class="spark" viewBox="0 0 600 100" preserveAspectRatio="none" role="img" aria-label="Response time, last hour. Average ${chart.average}.">${chart.gaps.map((g) => html`<rect x="${g.at}" y="0" width="${g.wide}" height="100"/>`)}<path d="${chart.line}"/></svg>
       <div class="row soft"><span>Last hour</span><span>Average ${chart.average}</span></div>` : html`<p class="no-chart soft">${status === "down" ? "No answer in the last hour" : "The chart starts after two checks"}</p>`}
       <form class="actions" method="post" action="/manage/sites/${site.id}/move">
         <a class="button" href="/manage/sites/${site.id}" aria-label="Edit ${site.name}">Edit</a>
         <button class="icon push" name="by" value="-1" data-tip="Move earlier" aria-label="Move ${site.name} earlier"${i === 0 && html` disabled`}>${ARROW.up}</button>
         <button class="icon" name="by" value="1" data-tip="Move later" aria-label="Move ${site.name} later"${i === sites.length - 1 && html` disabled`}>${ARROW.down}</button></form></section>`;
-  })}</div>`}`);
+  })}</div>`}</div>`);
 }
 
-export function sitePage(ctx, site, { id, result } = {}) {
+export function sitePage(ctx, site, { id, result, lostFile } = {}) {
   const title = id ? "Edit site" : "Add a site";
   const expect = Array.isArray(site.expect) ? site.expect.join(", ") : site.expect;
   return shell({ ...ctx, tab: "sites", title }, html`<div class="narrow-list">
   <div class="head"><h1>${title}</h1><a href="/manage">Back to sites</a></div>
   ${result && html`<p class="note ${!result.ok && "bad"}" role="status">${result.ok ? `It works. The site answered in ${result.ms} ms.` : `The check failed: ${result.reason}.`} Nothing has been saved yet.</p>`}
-  <form class="card" method="post" action="/manage/sites/${id ?? "new"}">
+  ${lostFile && html`<p class="note bad">Choose the logo again before you save. Browsers don't keep a chosen file between pages.</p>`}
+  <form class="card" method="post" action="/manage/sites/${id ?? "new"}" enctype="multipart/form-data">
     <div class="field"><label for="name">Name</label><input id="name" name="name" value="${site.name}" maxlength="60" required></div>
+    <div class="field"><label for="about">Description (optional)</label><input id="about" name="about" value="${site.about}" maxlength="120" placeholder="Orders and customer accounts">
+      <p class="hint">A short line under the name on the status page.</p></div>
+    <fieldset><legend>Logo (optional)</legend>${logoDrop(id && site.logo ? `/manage/logo/${id}?v=${site.logo}` : "", site.logo ? "Drop a new logo here, or click to choose" : "Drop this site's logo here, or click to choose")}
+      <p class="hint">Shown next to the name. PNG, JPEG, WebP or SVG, up to 200 KB. Check that it can be seen on both white and black.</p>
+      ${site.logo && checkbox("removeLogo", false, "Remove this logo")}</fieldset>
     <div class="field"><label for="url">Address to check</label><input id="url" name="url" type="url" value="${site.url}" placeholder="https://example.com/" required>
       <p class="hint">Visitors don't see this. Use the final address, because a redirect counts as up.</p></div>
     <div class="field"><label for="link">Public link (optional)</label><input id="link" name="link" type="url" value="${site.link}">
@@ -217,9 +231,7 @@ export function lookPage(ctx, values, themes) {
     <section class="card wide"><h2>Theme</h2>
       <fieldset class="themes" aria-label="Theme" style="margin:0">${themes.map((t) => html`<label class="theme"><input type="radio" name="theme" value="${t.id}"${t === current && html` checked`}>${raw(thumbnail(t.id, t.colors))}<b>${t.id[0].toUpperCase() + t.id.slice(1)}</b><span class="soft">${t.about}</span></label>`)}</fieldset></section>
     <section class="card"><h2>Logo</h2>
-      <div class="drop" id="drop"><div class="tiles"><span><img src="${iconFor(values)}" alt="The logo on white"></span><span><img src="${iconFor(values)}" alt="The logo on black"></span></div>
-        <b id="logo-name" role="status">Drop ${values.logo ? "a new" : "your"} logo here, or click to choose</b>
-        <input id="logo" name="logo" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" aria-label="Choose a logo"></div>
+      ${logoDrop(iconFor(values), `Drop ${values.logo ? "a new" : "your"} logo here, or click to choose`)}
       <p class="hint">PNG, JPEG, WebP or SVG, up to 200 KB. It's also the icon in the browser tab.</p>
       ${values.logo && checkbox("removeLogo", false, "Remove my logo and use the Uplight icon")}</section>
     <section class="card"><h2>Name</h2>
@@ -244,7 +256,7 @@ export function lookPage(ctx, values, themes) {
         const value = current.values[name];
         return html`<tr data-name="${name}" data-values="${JSON.stringify(Object.fromEntries(themes.map((t) => [t.id, t.values[name]])))}"><td><code>${name}</code><br><span class="soft">${about}</span></td><td><span class="swatch"${isColor(value) && html` style="background:${value}"`}></span><code class="value">${value}</code></td><td><button type="button" class="small insert" aria-label="Insert ${name}">Insert</button></td></tr>`;
       })}</tbody></table></div>
-      <p class="hint" style="margin-top:12px">Classes: <code>.brand</code> <code>.logo</code> <code>.headline</code> <code>.site</code> <code>.name</code> <code>.state</code> <code>.chart</code> <code>.days</code> <code>.pop</code> <code>.notice</code> <code>.incident</code> <code>.button</code> <code>.foot</code>. The <code>body</code> has one for the overall status: <code>up</code>, <code>partial</code>, <code>down</code>, <code>maintenance</code>, <code>delayed</code> or <code>pending</code>.</p></div></div></details>
+      <p class="hint" style="margin-top:12px">Classes: <code>.brand</code> <code>.logo</code> <code>.headline</code> <code>.site</code> <code>.name</code> <code>.site-logo</code> <code>.about</code> <code>.state</code> <code>.chart</code> <code>.days</code> <code>.pop</code> <code>.notice</code> <code>.incident</code> <code>.button</code> <code>.foot</code>. The <code>body</code> has one for the overall status: <code>up</code>, <code>partial</code>, <code>down</code>, <code>maintenance</code>, <code>delayed</code> or <code>pending</code>.</p></div></div></details>
     </div><div class="save actions" id="save"><button class="primary">Save changes</button></div>
   </form>`);
 }
@@ -255,8 +267,8 @@ export function dataPage(ctx, { sites, counts, values, today, removed }) {
   return shell({ ...ctx, ...(toast && { toast }), tab: "data", title: "Data" }, html`
   <div class="head"><h1>Data</h1><a class="button" href="/manage/data/export">Download everything</a></div>
   <div class="modules">
-    <section class="card wide"><div class="stats">${stat(counts.days, "day of history", "days of history")}${stat(counts.incidents, "incident", "incidents")}${stat(counts.requests, "request", "requests")}</div></section>
-    ${sites.map((site) => html`<section class="card"><div class="site-card" style="max-width:none"><div class="row"><span class="name">${site.name}</span><span class="soft">${site.uptime}</span></div></div>
+    <section class="card wide" id="live-stats" data-live><div class="stats">${stat(counts.days, "day of history", "days of history")}${stat(counts.incidents, "incident", "incidents")}${stat(counts.requests, "request", "requests")}</div></section>
+    ${sites.map((site) => html`<section class="card" id="live-data-${site.id}" data-live><div class="site-card" style="max-width:none"><div class="row"><span class="name">${site.name}</span><span class="soft">${site.uptime}</span></div></div>
       <div class="strip" data-site="${site.id}" role="img" aria-label="${site.uptime} uptime over ${site.period}. ${site.removedNote}">${site.days.map((d) => html`<i class="${d.status}" data-day="${d.text}" data-tip="${[d.label, ...(d.info ? d.info.split("; ") : [])].join("\n")}"${d.cut && html` style="--ok:${d.ok}%"`}></i>`)}</div>
       <p class="hint">${site.removedNote || "Click a day to pick it below. Shift-click another for a range."}</p></section>`)}
     <section class="card wide" id="remove"><h2>Remove data</h2>
@@ -279,8 +291,8 @@ export function incidentsPage(ctx, incidents, now) {
   return shell({ ...ctx, tab: "incidents", title: "Incidents" }, html`<div class="narrow-list">
   <div class="head"><h1>Incidents</h1></div>
   <p class="soft">Uplight opens and closes these by itself. Open one to post an update for visitors or correct the details.</p>
-  ${incidents.length === 0 ? html`<div class="card">No incidents yet.</div>` : html`<div class="card list">${incidents.map((i) => html`<div class="item"><div><span class="name">${siteName(settings, i.site_id)}</span> <span class="${!i.ended_at && "down"}">${!i.ended_at && "Ongoing, "}${duration((i.ended_at ?? now) - i.started_at)}</span><br><span class="soft">${i.reason}. ${formatTime(i.started_at, settings.timezone)}</span></div>
-    <a class="button small" href="/manage/incidents/${i.id}" aria-label="Open incident for ${siteName(settings, i.site_id)}">Open</a></div>`)}</div>`}</div>`);
+  <div id="live-incidents" data-live>${incidents.length === 0 ? html`<div class="card">No incidents yet.</div>` : html`<div class="card list">${incidents.map((i) => html`<div class="item"><div><span class="name">${siteName(settings, i.site_id)}</span> <span class="${!i.ended_at && "down"}">${!i.ended_at && "Ongoing, "}${duration((i.ended_at ?? now) - i.started_at)}</span><br><span class="soft">${i.reason}. ${formatTime(i.started_at, settings.timezone)}</span></div>
+    <a class="button small" href="/manage/incidents/${i.id}" aria-label="Open incident for ${siteName(settings, i.site_id)}">Open</a></div>`)}</div>`}</div></div>`);
 }
 
 export function incidentPage(ctx, incident, updates, draft = {}) {
@@ -310,11 +322,11 @@ export function maintenancePage(ctx, items, now) {
   return shell({ ...ctx, tab: "maintenance", title: "Maintenance" }, html`<div class="narrow-list">
   <div class="head"><h1>Maintenance</h1><a class="button primary" href="/manage/maintenance/new">Schedule maintenance</a></div>
   <p class="soft">Visitors see the notice right away. During the window, the sites you pick aren't checked, so planned downtime doesn't count against them.</p>
-  ${items.length === 0 ? html`<div class="card">Nothing scheduled.</div>` : html`<div class="card list">${items.map((m) => {
+  <div id="live-maintenance" data-live>${items.length === 0 ? html`<div class="card">Nothing scheduled.</div>` : html`<div class="card list">${items.map((m) => {
     const state = m.ends_at <= now ? "Finished" : m.starts_at <= now ? "In progress" : "Scheduled";
     return html`<div class="item"><div><span class="name">${m.title}</span> ${state}<br><span class="soft">${formatTime(m.starts_at, tz)} to ${formatTime(m.ends_at, tz)}</span></div>
       <div class="actions">${state === "In progress" && html`<form method="post" action="/manage/maintenance/${m.id}/end"><button class="small">End now</button></form>`}<a class="button small" href="/manage/maintenance/${m.id}" aria-label="Edit ${m.title}">Edit</a></div></div>`;
-  })}</div>`}
+  })}</div>`}</div>
   ${settings.sites.length > 0 && html`<h2>Show it on your own websites</h2>
   <div class="card"><p>Add this line to a website's HTML. A yellow banner then appears at the top of it for maintenance that includes that site, and never for anything else. You choose how early when you schedule it, up to a month ahead.</p>
     <div class="field"><label for="banner-site">Website</label><select id="banner-site">${settings.sites.map((s) => html`<option value="${s.id}">${s.name}</option>`)}</select></div>
@@ -352,14 +364,14 @@ export function requestsPage(ctx, items, area, counts) {
   const about = `${area === "inbox" ? `${arrives} ` : ""}${keep ? `Requests are deleted ${keep} days after they get here.` : "Requests stay until you delete them."}`;
   return shell({ ...ctx, tab: "requests", title: "Requests" }, html`<div class="narrow-list">
   <div class="head"><h1>Requests</h1><a class="button" href="/manage/requests/settings">Settings</a></div>
-  <nav class="areas" aria-label="Areas" style="flex-direction:row">${Object.entries(AREA_NAMES).map(([id, name]) => html`<a href="/manage/requests${id !== "inbox" && `?in=${id}`}"${id === area && html` aria-current="page"`}>${name} ${counts[id] || ""}</a>`)}</nav>
+  <div id="live-requests" data-live><nav class="areas" aria-label="Areas" style="flex-direction:row">${Object.entries(AREA_NAMES).map(([id, name]) => html`<a href="/manage/requests${id !== "inbox" && `?in=${id}`}"${id === area && html` aria-current="page"`}>${name} ${counts[id] || ""}</a>`)}</nav>
   <p class="soft">${about}</p>
   ${items.length === 0 ? html`<div class="card">${AREA_EMPTY[area]}</div>` : html`<div class="card list">${items.map((r) => html`<div class="item"><div>
       <span class="name">${r.about}</span><br>
       <span class="soft">${r.email ? html`<a href="mailto:${r.email}">${r.email}</a>, ` : "No email, "}${formatTime(r.created_at, timezone)}</span>
       <p class="text" style="margin:8px 0 0">${r.message}</p>${r.problem && html`<p class="down" style="margin:8px 0 0">Not forwarded: ${r.problem}</p>`}
       ${keep > 0 && html`<p class="soft" style="margin:8px 0 0">Deletes ${formatTime(Math.max(r.moved_at, r.created_at) + keep * DAY_MS, timezone).split(",")[0]}</p>`}</div>
-    <form class="actions" method="post" action="/manage/requests/${r.id}"><input type="hidden" name="from" value="${area}">${Object.entries({ done: "Done", archive: "Archive", inbox: "Back to inbox" }).filter(([id]) => id !== area).map(([id, label]) => html`<button class="small" name="action" value="${id}">${label}</button>`)}<button class="small danger" name="action" value="remove">Delete</button></form></div>`)}</div>`}</div>`);
+    <form class="actions" method="post" action="/manage/requests/${r.id}"><input type="hidden" name="from" value="${area}">${Object.entries({ done: "Done", archive: "Archive", inbox: "Back to inbox" }).filter(([id]) => id !== area).map(([id, label]) => html`<button class="small" name="action" value="${id}">${label}</button>`)}<button class="small danger" name="action" value="remove">Delete</button></form></div>`)}</div>`}</div></div>`);
 }
 
 export function requestSettingsPage(ctx, values) {
@@ -372,7 +384,7 @@ export function requestSettingsPage(ctx, values) {
     <div class="card"><div class="two">${Object.entries(AREA_NAMES).map(([area, name]) => html`<div class="field"><label for="keep-${area}">${name}</label><select id="keep-${area}" name="keep-${area}">${KEEP_DAYS.map((days) => html`<option value="${days}"${days === values.keepDays[area] && html` selected`}>${days ? `After ${days} days` : "Never"}</option>`)}</select></div>`)}</div>
       <p class="hint">Counted from the day a request arrives in that area.</p></div>
     <h2>Send by email</h2>
-    <div class="card"><p class="soft">Uses Cloudflare's email service. The From address must be on a domain you've set up under Email in the Cloudflare dashboard. The To address must be one of your verified destination addresses there.</p>
+    <div class="card"><p class="soft">Free with your own Cloudflare account. <strong>To</strong> is where you read your mail, and has to be a verified destination address in Cloudflare. <strong>From</strong> can be any address on a domain with Cloudflare email turned on, such as status@yourdomain.com. It doesn't need a mailbox. <a href="https://github.com/TheDrDano/uplight-open-status#send-requests-by-email" target="_blank" rel="noopener">Step-by-step setup</a></p>
       <div class="two"><div class="field"><label for="emailTo">To</label><input id="emailTo" name="emailTo" type="email" value="${values.emailTo}" placeholder="you@example.com"></div>
       <div class="field"><label for="emailFrom">From</label><input id="emailFrom" name="emailFrom" type="email" value="${values.emailFrom}" placeholder="status@yourdomain.com"></div></div>
       <p class="hint">Leave both empty to turn email off. Replies go to the visitor if they gave an address.</p></div>

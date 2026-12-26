@@ -61,15 +61,15 @@ async function getFeed(db, origin) {
   return feed.text;
 }
 
-async function getDay(db, text) {
+async function getDay(db, [text, siteId]) {
   const now = Date.now();
   const data = await loadForPage(db, now, defaults);
-  const view = buildDay(data.settings, data, textToDay(text), now);
+  const view = buildDay(data.settings, data, textToDay(text), now, siteId);
   return view && renderDayPage(themes, data.settings, view, liveJs);
 }
 
-async function serveLogo(db) {
-  const logo = await db.prepare("SELECT type, data FROM assets WHERE name = 'logo'").first();
+async function serveLogo(db, siteId) {
+  const logo = await db.prepare("SELECT type, data FROM assets WHERE name = ?").bind(siteId ? `site:${siteId}` : "logo").first();
   if (!logo) return new Response("Not found", { status: 404 });
   return new Response(Uint8Array.from(atob(logo.data), (c) => c.charCodeAt(0)), {
     headers: {
@@ -94,7 +94,7 @@ export default {
         access: ctx.access,
         defaults,
         themes,
-        serveLogo: () => serveLogo(env.DB),
+        serveLogo: (siteId) => serveLogo(env.DB, siteId),
         renderPreview: (changes) => renderPublic(env.DB, Date.now(), changes),
         onChange: () => {
           page.builtAt = feed.builtAt = 0;
@@ -126,13 +126,14 @@ export default {
         headers: { "Content-Type": "application/json", "Cache-Control": "public, max-age=60", "Access-Control-Allow-Origin": "*" },
       });
     }
-    const day = pathname.match(/^\/day\/([\d-]{10})$/)?.[1];
-    if (pathname !== "/" && pathname !== "/brand/logo" && !day) return new Response("Not found", { status: 404 });
+    const day = pathname.match(/^\/day\/([\d-]{10})(?:\/([a-z0-9-]{1,60}))?$/)?.slice(1);
+    const logoOf = pathname.match(/^\/brand\/logo\/([a-z0-9-]{1,60})$/)?.[1];
+    if (pathname !== "/" && pathname !== "/brand/logo" && !logoOf && !day) return new Response("Not found", { status: 404 });
     if (request.method !== "GET" && request.method !== "HEAD") {
       return new Response("Method not allowed", { status: 405, headers: { Allow: "GET, HEAD" } });
     }
     await ensureSchema(env.DB);
-    if (pathname === "/brand/logo") return serveLogo(env.DB);
+    if (pathname === "/brand/logo" || logoOf) return serveLogo(env.DB, logoOf);
     const html = day ? await getDay(env.DB, day) : await getPage(env.DB);
     if (!html) return new Response("There is no history for that day.", { status: 404 });
     return new Response(html, {

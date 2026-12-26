@@ -35,6 +35,7 @@ export function siteProblem(site) {
   if (!/^[a-z0-9-]{1,60}$/.test(site.id ?? "")) return `"${site.id}" is not a valid id. Use a-z, 0-9 and dashes.`;
   if (!site.name) return "Enter a name.";
   if (site.name.length > 60) return "Keep the name under 60 characters.";
+  if (site.about !== undefined && site.about.length > 120) return "Keep the description under 120 characters.";
   if (!isHttpUrl(site.url)) return "Enter a full address to check, starting with https:// or http://.";
   if (site.link !== undefined && !isHttpUrl(site.link)) return "The public link must start with https:// or http://.";
   if (site.method !== undefined && !METHODS.includes(site.method)) return `The method must be one of ${METHODS.join(", ")}.`;
