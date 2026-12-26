@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="refresh" content="60">
+<title>{{title}}: {{headline}}</title>
+<style>
+  /* One line per site. Suits long lists. */
+  :root { --bg: #fff; --ink: #1b1f24; --soft: #5d6673; --line: #dde1e6; --head: #f5f6f8; --up: #2c7a4b; --partial: #9a6700; --down: #c2352b; --none: #d9dde2; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #14171b; --ink: #e8eaed; --soft: #9aa3af; --line: #2b3037; --head: #1b1f25; --up: #55b37a; --partial: #dda53c; --down: #ee7468; --none: #353b44; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+  main { max-width: 1040px; margin: 0 auto; padding: 28px 20px 48px; }
+  header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 12px 32px; padding-bottom: 16px; }
+  h1 { font-size: 1.35rem; margin: 0; } h2 { font-size: 1rem; margin: 36px 0 8px; } p { margin: 0; }
+  .soft { color: var(--soft); }
+  .overall { font-weight: 600; } .overall.up { color: var(--up); } .overall.down { color: var(--down); } .overall.partial, .overall.delayed { color: var(--partial); }
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; font-weight: 600; color: var(--soft); background: var(--head); }
+  th, td { padding: 8px 12px; border-bottom: 1px solid var(--line); }
+  .num { text-align: right; white-space: nowrap; }
+  .name { font-weight: 600; overflow-wrap: anywhere; } a { color: inherit; }
+  .state { font-weight: 600; } .state.up { color: var(--up); } .state.down { color: var(--down); } .state.pending { color: var(--soft); }
+  .history { width: 44%; }
+  .days { display: flex; gap: 1px; height: 16px; } .days i { flex: 1; background: var(--none); }
+  .days .up { background: var(--up); } .days .partial { background: var(--partial); } .days .down { background: var(--down); }
+  footer { margin-top: 32px; }
+  @media (max-width: 700px) { .history, .response { display: none; } th, td { padding: 8px 6px; } .wide { display: none; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div><h1>{{title}}</h1><p class="soft">{{description}}</p></div>
+    <div><p class="overall {{status}}">{{headline}}</p>{{#updated}}<p class="soft">Last checked {{updated}}</p>{{/updated}}</div>
+  </header>
+  <table>
+    <thead><tr><th>Service</th><th>Status</th><th class="history">Last {{historyDays}} days</th><th class="num">Uptime</th><th class="num response">Response</th></tr></thead>
+    <tbody>
+      {{#sites}}
+      <tr>
+        <td class="name">{{#link}}<a href="{{link}}">{{name}}</a>{{/link}}{{^link}}{{name}}{{/link}}</td>
+        <td class="state {{status}}">{{statusText}}</td>
+        <td class="history"><div class="days" role="img" aria-label="{{uptime}} uptime over {{historyDays}} days">{{#days}}<i class="{{status}}" title="{{label}}"></i>{{/days}}</div></td>
+        <td class="num">{{uptime}}</td>
+        <td class="num response">{{response}}</td>
+      </tr>
+      {{/sites}}
+    </tbody>
+  </table>
+  <h2>Incidents</h2>
+  {{^incidents}}<p class="soft">None in the last {{historyDays}} days.</p>{{/incidents}}
+  <table>
+    {{#incidents}}
+    <tr><td class="name">{{site}}</td><td>{{reason}}</td><td class="soft wide">{{started}}{{#ended}} to {{ended}}{{/ended}}</td><td class="num state {{#ongoing}}down{{/ongoing}}">{{#ongoing}}Ongoing, {{/ongoing}}{{duration}}</td></tr>
+    {{/incidents}}
+  </table>
+  <footer class="soft">Powered by Uplight</footer>
+</main>
+</body>
+</html>

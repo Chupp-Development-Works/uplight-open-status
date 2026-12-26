@@ -1,5 +1,5 @@
 // Pick a theme by changing this path. See "Make a theme" in the readme.
-import theme from "./themes/daylight.html";
+import theme from "./themes/standard.html";
 
 export default {
   title: "Example Status",
