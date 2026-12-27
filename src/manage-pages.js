@@ -1,5 +1,5 @@
 import { MIN_PASSWORD_LENGTH } from "./auth.js";
-import { allGroups, KEEP_DAYS, LEAD_DAYS, MAX_FOLDER_NAME, MAX_SITES, METHODS } from "./config.js";
+import { allGroups, BEAT_EVERY, isHeartbeat, KEEP_DAYS, LEAD_DAYS, MAX_FOLDER_NAME, MAX_SITES, METHODS } from "./config.js";
 import { HOME, version } from "./update.js";
 import { DAY_MS } from "./store.js";
 import { html, raw } from "./html.js";
@@ -18,13 +18,16 @@ const MESSAGES = {
   "to-inbox": "Moved to the inbox.",
   sent: "Test sent. Check that it arrived.",
   posted: "Update posted.",
+  incident: "Posted. Visitors see it within a minute. Remember to resolve it here when it's over.",
+  resolved: "Resolved.",
+  beat: "Saved. Now set up the ping below.",
   ended: "Maintenance ended. Checks start again within a minute.",
 };
-const STATUS = { up: "Up", down: "Down", maintenance: "Maintenance", pending: "Checking" };
+const STATUS = { up: "Up", slow: "Slow", down: "Down", maintenance: "Maintenance", pending: "Checking" };
 
 const CSS = html`<style>${raw(FONT_CSS)}
-  :root { --bg: #f2f4f8; --card: #fff; --well: #f6f8fb; --side: #101722; --ink: #131b28; --soft: #56617a; --line: #dfe4ec; --field: #b4bdcc; --accent: #131b28; --on: #fff; --pick: #2456c4; --good: #0f7d57; --bad: #c22f3d; --font: "Uplight Sans", system-ui, sans-serif; }
-  @media (prefers-color-scheme: dark) { :root { color-scheme: dark; --bg: #0e131b; --card: #171e29; --well: #0f151e; --side: #090d13; --ink: #eef2f8; --soft: #99a5ba; --line: #28324380; --field: #45526a; --accent: #eef2f8; --on: #0e131b; --pick: #8fb4ff; --good: #52cf9b; --bad: #ff8585; } }
+  :root { --bg: #f2f4f8; --card: #fff; --well: #f6f8fb; --side: #101722; --ink: #131b28; --soft: #56617a; --line: #dfe4ec; --field: #b4bdcc; --accent: #131b28; --on: #fff; --pick: #2456c4; --good: #0f7d57; --warn: #935900; --bad: #c22f3d; --font: "Uplight Sans", system-ui, sans-serif; }
+  @media (prefers-color-scheme: dark) { :root { color-scheme: dark; --bg: #0e131b; --card: #171e29; --well: #0f151e; --side: #090d13; --ink: #eef2f8; --soft: #99a5ba; --line: #28324380; --field: #45526a; --accent: #eef2f8; --on: #0e131b; --pick: #8fb4ff; --good: #52cf9b; --warn: #eab04a; --bad: #ff8585; } }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--ink); font: 1rem/1.5 var(--font); font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; }
   .app { height: 100vh; height: 100dvh; display: grid; grid-template-columns: 236px minmax(0, 1fr) 0px; transition: grid-template-columns .28s ease; overflow: hidden; }
@@ -96,6 +99,9 @@ const CSS = html`<style>${raw(FONT_CSS)}
   .state { font-weight: 600; display: inline-flex; align-items: center; gap: .45em; margin-left: 6px; } .state::before { content: ""; width: .55em; height: .55em; border-radius: 50%; background: currentColor; }
   .up { color: var(--good); } .down { color: var(--bad); font-weight: 600; } .pending, .maintenance { color: var(--soft); }
   label, legend { display: block; font-weight: 600; margin-bottom: 6px; padding: 0; } .field { margin-bottom: 22px; } fieldset { border: 0; padding: 0; margin: 0 0 20px; min-width: 0; }
+  .slow { color: var(--warn); } .field select { width: 100%; }
+  /* Only the fields for the kind of site that's chosen. */
+  form:has(#kind-beat:checked) .for-url, form:has(#kind-url:checked) .for-beat { display: none; }
   .hint { color: var(--soft); font-size: .95rem; margin: 6px 0 0; }
   input:not([type=radio], [type=checkbox], [type=color]), select, textarea { width: 100%; font: inherit; color: var(--ink); background: var(--well); border: 1px solid var(--field); border-radius: 8px; padding: 10px 13px; }
   input[type=checkbox] { accent-color: var(--pick); width: 17px; height: 17px; flex: none; position: relative; top: 2px; }
@@ -196,7 +202,14 @@ const folderHead = (folder) => html`<div class="folder-head">${grip(`the folder 
       <input name="name" value="${folder}" maxlength="${MAX_FOLDER_NAME}" aria-label="Folder name"><button class="primary">Save</button><button type="button" data-close>Cancel</button></form></details>
     <form method="post" action="/manage/folders/delete"><input type="hidden" name="folder" value="${folder}"><button class="link" data-tip="Its sites stay">Delete folder</button></form></div>`;
 
-export function sitesPage(ctx, states, charts) {
+const EVERY = { 1: "minute", 60: "hour", 360: "6 hours", 720: "12 hours", 1440: "day", 10080: "week" };
+const everyText = (minutes) => `every ${EVERY[minutes] ?? `${minutes} minutes`}`;
+// When cron should run something that often.
+const cronFor = (minutes) => ({ 1: "* * * * *", 60: "0 * * * *", 360: "0 */6 * * *", 720: "0 */12 * * *", 1440: "0 3 * * *", 10080: "0 3 * * 0" })[minutes] ?? `*/${minutes} * * * *`;
+
+const copyBox = (code) => html`<div class="snippet"><code>${code}</code><button type="button" class="small" data-copy>Copy</button></div>`;
+
+export function sitesPage(ctx, statuses, charts, beats) {
   const { sites } = ctx.settings;
   const groups = allGroups(ctx.settings);
   const canMove = sites.length > 1 || groups.length > 1;
@@ -204,17 +217,19 @@ export function sitesPage(ctx, states, charts) {
   <div class="head"><h1>Sites</h1><details class="rename new-folder"><summary class="button">New folder</summary><form class="actions" method="post" action="/manage/folders/new">
     <input name="name" maxlength="${MAX_FOLDER_NAME}" placeholder="Folder name" aria-label="Folder name" required><button class="primary">Add folder</button><button type="button" data-close>Cancel</button></form></details>${sites.length < MAX_SITES ? html`<a class="button primary" href="/manage/sites/new">Add a site</a>` : html`<span class="soft">You've reached the limit of ${MAX_SITES} sites.</span>`}</div>
   <div id="live-sites" data-live>${sites.length === 0 && groups.length === 1 ? html`<div class="card"><p>No sites yet.</p><p class="soft">Add the first one and Uplight checks it every minute.</p></div>` : html`${groups.map(({ folder, sites: inside }) => html`<div class="group ${folder && "is-folder"}" data-folder="${folder}">${folder && folderHead(folder)}<div class="modules">${inside.map((site) => {
-    const status = states[site.id]?.status ?? "pending";
+    const status = statuses[site.id];
     const chart = charts[site.id];
     return html`<section class="card site-card" data-id="${site.id}">
-      <div><div class="row"><span class="name">${siteLogo(site)}${site.name}</span><span class="state ${status}">${STATUS[status]}</span></div><p class="soft url">${site.url}</p></div>
+      <div><div class="row"><span class="name">${siteLogo(site)}${site.name}</span><span class="state ${status}">${STATUS[status]}</span></div><p class="soft url">${isHeartbeat(site) ? `Pings Uplight ${everyText(site.every)}` : site.url}</p></div>
       ${chart ? html`<svg class="spark" viewBox="0 0 600 100" preserveAspectRatio="none" role="img" aria-label="Response time, last hour. Average ${chart.average}.">${chart.gaps.map((g) => html`<rect x="${g.at}" y="0" width="${g.wide}" height="100"/>`)}<path d="${chart.line}"/></svg>
-      <div class="row soft"><span>Last hour</span><span>Average ${chart.average}</span></div>` : html`<p class="no-chart soft">${status === "down" ? "No answer in the last hour" : "The chart starts after two checks"}</p>`}
+      <div class="row soft"><span>Last hour</span><span>Average ${chart.average}</span></div>` : html`<p class="no-chart soft">${isHeartbeat(site) ? (beats[site.id] ? `Last ping ${formatTime(beats[site.id], ctx.settings.timezone)}` : "Waiting for the first ping") : status === "down" ? "No answer in the last hour" : "The chart starts after two checks"}</p>`}
       <div class="actions"><a class="button" href="/manage/sites/${site.id}" aria-label="Edit ${site.name}">Edit</a>${canMove && grip(site.name)}</div></section>`;
   })}</div></div>`)}`}</div>`);
 }
 
-export function sitePage(ctx, site, { id, result, lostFile } = {}) {
+export function sitePage(ctx, site, { id, result, lostFile, last } = {}) {
+  const isBeat = isHeartbeat(site);
+  const ping = `curl -fsS -m 10 --retry 3 -o /dev/null ${ctx.origin}/beat/${site.key}`;
   const title = id ? "Edit site" : "Add a site";
   const expect = Array.isArray(site.expect) ? site.expect.join(", ") : site.expect;
   return shell({ ...ctx, tab: "sites", title }, html`<div class="narrow-list">
@@ -228,14 +243,32 @@ export function sitePage(ctx, site, { id, result, lostFile } = {}) {
     <fieldset><legend>Logo (optional)</legend>${logoDrop(id && site.logo ? `/manage/logo/${id}?v=${site.logo}` : "", site.logo ? "Drop a new logo here, or click to choose" : "Drop this site's logo here, or click to choose")}
       <p class="hint">Shown next to the name. PNG, JPEG, WebP or SVG, up to 200 KB. Check that it can be seen on both white and black.</p>
       ${site.logo && checkbox("removeLogo", false, "Remove this logo")}</fieldset>
-    <div class="field"><label for="url">Address to check</label><input id="url" name="url" type="url" value="${site.url}" placeholder="https://example.com/" required>
-      <p class="hint">Visitors don't see this. Use the final address, because a redirect counts as up.</p></div>
     <div class="field"><label for="link">Public link (optional)</label><input id="link" name="link" type="url" value="${site.link}">
       <p class="hint">Makes the name clickable on the status page.</p></div>
+    <fieldset><legend>How to tell if it's up</legend>
+      <label class="choice"><input type="radio" name="kind" id="kind-url" value="url"${!isBeat && html` checked`}><span>Uplight opens its address every minute<br><span class="soft">For websites and anything else on the internet</span></span></label>
+      <label class="choice"><input type="radio" name="kind" id="kind-beat" value="beat"${isBeat && html` checked`}><span>It pings Uplight<br><span class="soft">For home servers, containers, backups and scheduled jobs. If the pings stop, it's down.</span></span></label></fieldset>
+    <div class="for-beat"><div class="field"><label for="every">How often it pings</label><select id="every" name="every">${BEAT_EVERY.map((m) => html`<option value="${m}"${m === (site.every ?? 5) && html` selected`}>${everyText(m).replace(/^e/, "E")}</option>`)}</select>
+      <p class="hint">${isBeat && site.key ? "It counts as down when a ping is over a minute late, two checks in a row." : "Save to get the address it has to ping."}</p></div>
+      ${isBeat && id && html`<div class="field">${checkbox("newKey", false, "Make a new ping address. The old one stops working.")}</div>`}</div>
+    <div class="for-url"><div class="field"><label for="url">Address to check</label><input id="url" name="url" inputmode="url" autocapitalize="off" spellcheck="false" value="${site.url}" placeholder="https://example.com/">
+      <p class="hint">Visitors don't see this. Use the final address, because a redirect counts as up.</p></div>
+    <div class="field"><label for="contains">Words that must be on the page (optional)</label><input id="contains" name="contains" value="${site.contains}" maxlength="200" placeholder="Sign in">
+      <p class="hint">Catches a page that loads but is broken. Capital letters have to match, and only the first 256 KB is read. Words that scripts add later don't count, so use Test now.</p></div>
+    <div class="field"><label for="slow">Warn when it takes longer than (optional)</label><input id="slow" name="slow" value="${site.slow ?? (site.slowMs ? site.slowMs / 1000 : "")}" inputmode="decimal" placeholder="2">
+      <p class="hint">In seconds. Three slow answers in a row show it as slow, in amber. It still counts as up.</p></div>
     <div class="two"><div class="field"><label for="method">Request method</label><select id="method" name="method">${METHODS.map((m) => html`<option${m === (site.method ?? "GET") && html` selected`}>${m}</option>`)}</select></div>
-    <div class="field"><label for="expect">Status codes that count as up (optional)</label><input id="expect" name="expect" value="${expect}" placeholder="200, 401"><p class="hint">Leave empty for anything from 200 to 399.</p></div></div>
-    <div class="actions"><button class="primary" name="action" value="save">Save</button><button name="action" value="test">Test now</button></div>
+    <div class="field"><label for="expect">Status codes that count as up (optional)</label><input id="expect" name="expect" value="${expect}" placeholder="200, 401"><p class="hint">Leave empty for anything from 200 to 399.</p></div></div></div>
+    <div class="actions"><button class="primary" name="action" value="save">Save</button><button class="for-url" name="action" value="test">Test now</button></div>
   </form>
+  ${id && isBeat && site.key && html`<h2>Set up the ping</h2><div class="card">
+    <p class="name">${last ? `Last ping ${formatTime(last, ctx.settings.timezone)}` : "No ping yet"}</p>
+    <p style="margin-top:14px">On Linux, run <code>crontab -e</code> on the machine and add this line:</p>${copyBox(`${cronFor(site.every)} ${ping}`)}
+    <p style="margin-top:16px">For a backup or another job that already has a line there, add this to the end of that line instead. It then pings only when the job worked:</p>${copyBox(`&& ${ping}`)}
+    <p class="hint" style="margin-top:14px">Anything that can open a web address works. Keep the address private, because anyone who has it can make this look up.</p></div>`}
+  ${id && html`<h2>Badge</h2><div class="card"><p><img src="/badge/${id}.svg" alt="" height="22" style="vertical-align:middle"> <span class="soft">Shows the current status in a GitHub readme or on a website.</span></p>
+    ${copyBox(`[![${site.name}](${ctx.origin}/badge/${id}.svg)](${ctx.origin}/)`)}
+    <p class="hint" style="margin-top:12px">For the whole page, use <code>${ctx.origin}/badge.svg</code>.</p></div>`}
   ${id && removeBox("Remove this site", "It disappears from the status page. If you add a site with the same name later, it picks up the old history.", `/manage/sites/${id}/remove`)}</div>`);
 }
 
@@ -306,36 +339,58 @@ export function dataPage(ctx, { sites, counts, values, today, removed }) {
   </div>`);
 }
 
+const incidentName = (settings, i) => (i.site_id ? siteName(settings, i.site_id) : i.title);
+const affected = (settings, i) => JSON.parse(i.site_ids).map((id) => siteName(settings, id)).join(", ");
 const siteName = (settings, id) => settings.sites.find((s) => s.id === id)?.name ?? `${id} (removed)`;
 
 export function incidentsPage(ctx, incidents, now) {
   const { settings } = ctx;
   return shell({ ...ctx, tab: "incidents", title: "Incidents" }, html`<div class="narrow-list">
-  <div class="head"><h1>Incidents</h1></div>
-  <p class="soft">Uplight opens and closes these by itself. Open one to post an update for visitors or correct the details.</p>
-  <div id="live-incidents" data-live>${incidents.length === 0 ? html`<div class="card">No incidents yet.</div>` : html`<div class="card list">${incidents.map((i) => html`<div class="item"><div><span class="name">${siteName(settings, i.site_id)}</span> <span class="${!i.ended_at && "down"}">${!i.ended_at && "Ongoing, "}${duration((i.ended_at ?? now) - i.started_at)}</span><br><span class="soft">${i.reason}. ${formatTime(i.started_at, settings.timezone)}</span></div>
-    <a class="button small" href="/manage/incidents/${i.id}" aria-label="Open incident for ${siteName(settings, i.site_id)}">Open</a></div>`)}</div>`}</div></div>`);
+  <div class="head"><h1>Incidents</h1>${settings.sites.length > 0 && html`<a class="button primary" href="/manage/incidents/new">Post an incident</a>`}</div>
+  <p class="soft">Uplight opens and closes these by itself when a site goes down. Post your own for anything it can't see, such as failing logins.</p>
+  <div id="live-incidents" data-live>${incidents.length === 0 ? html`<div class="card">No incidents yet.</div>` : html`<div class="card list">${incidents.map((i) => html`<div class="item"><div><span class="name">${incidentName(settings, i)}</span> <span class="${!i.ended_at && (i.impact || "down")}">${!i.ended_at && "Ongoing, "}${duration((i.ended_at ?? now) - i.started_at)}</span><br><span class="soft">${i.site_id ? i.reason : `Posted for ${affected(settings, i)}`}. ${formatTime(i.started_at, settings.timezone)}</span></div>
+    <a class="button small" href="/manage/incidents/${i.id}" aria-label="Open incident: ${incidentName(settings, i)}">Open</a></div>`)}</div>`}</div></div>`);
+}
+
+const postFields = (settings, v) => html`<div class="field"><label for="title">What's wrong</label><input id="title" name="title" value="${v.title}" maxlength="120" required placeholder="Logins are failing"></div>
+    <fieldset><legend>How bad is it</legend>
+      <label class="choice"><input type="radio" name="impact" value="down"${v.impact === "down" && html` checked`}>Down</label>
+      <label class="choice"><input type="radio" name="impact" value="slow"${v.impact === "slow" && html` checked`}>Slow, or only partly working</label></fieldset>
+    <fieldset><legend>Affected sites</legend>${settings.sites.map((s) => html`<label class="choice"><input type="checkbox" name="sites" value="${s.id}"${v.sites.includes(s.id) && html` checked`}>${s.name}</label>`)}</fieldset>`;
+
+export function postPage(ctx, values) {
+  const { settings } = ctx;
+  return shell({ ...ctx, tab: "incidents", title: "Post an incident" }, html`<div class="narrow-list">
+  <div class="head"><h1>Post an incident</h1><a href="/manage/incidents">Back to incidents</a></div>
+  <form class="card" method="post" action="/manage/incidents/new">${postFields(settings, values)}
+    <div class="field"><label for="message">Message for visitors (optional)</label><textarea id="message" name="message" rows="3" maxlength="1000" placeholder="We're looking into it and will post again soon.">${values.message}</textarea></div>
+    <div class="field"><label for="started">Started</label><input id="started" name="started" type="datetime-local" value="${values.started}" required><p class="hint">In ${settings.timezone}.</p></div>
+    <button class="primary">Post incident</button>
+    <p class="hint" style="margin-top:14px">It stays open until you resolve it. The uptime figures don't change, because those only come from checks.</p></form></div>`);
 }
 
 export function incidentPage(ctx, incident, updates, draft = {}) {
   const { settings } = ctx;
   const tz = settings.timezone;
   const base = `/manage/incidents/${incident.id}`;
+  const isPosted = !incident.site_id;
+  const canResolve = isPosted && !incident.ended_at;
   return shell({ ...ctx, tab: "incidents", title: "Incident" }, html`<div class="narrow-list">
-  <div class="head"><h1>${siteName(settings, incident.site_id)}</h1><a href="/manage/incidents">Back to incidents</a></div>
+  <div class="head"><h1>${incidentName(settings, incident)}</h1><a href="/manage/incidents">Back to incidents</a></div>
   <form class="card" method="post" action="${base}/updates">
     <div class="field"><label for="message">Post an update</label><textarea id="message" name="message" rows="3" maxlength="1000" required placeholder="We're investigating and will post again soon.">${draft.message}</textarea></div>
-    <button class="primary">Post update</button></form>
+    <div class="actions"><button class="primary" name="action" value="post">Post update</button>${canResolve && html`<button name="action" value="resolve" formnovalidate>Mark as resolved</button>`}</div>
+    ${canResolve && html`<p class="hint" style="margin-top:12px">To resolve it, a message is optional.</p>`}</form>
   ${updates.length > 0 && html`<h2>Updates</h2><div class="card list">${updates.map((u) => html`<div class="item"><div><p class="text" style="margin:0">${u.message}</p><span class="soft">${formatTime(u.posted_at, tz)}</span></div>
     <form method="post" action="${base}/updates/${u.id}/remove"><button class="small danger">Remove</button></form></div>`)}</div>`}
   <h2>Details</h2>
   <form class="card" method="post" action="${base}">
-    <div class="field"><label for="reason">Reason</label><input id="reason" name="reason" value="${draft.reason ?? incident.reason}" maxlength="200" required></div>
+    ${isPosted ? postFields(settings, { title: draft.title ?? incident.title, impact: draft.impact ?? incident.impact, sites: draft.sites ?? JSON.parse(incident.site_ids) }) : html`<div class="field"><label for="reason">Reason</label><input id="reason" name="reason" value="${draft.reason ?? incident.reason}" maxlength="200" required></div>`}
     <div class="two"><div class="field"><label for="started">Started</label><input id="started" name="started" type="datetime-local" value="${draft.started ?? toInput(incident.started_at, tz)}" required></div>
-    ${incident.ended_at ? html`<div class="field"><label for="ended">Ended</label><input id="ended" name="ended" type="datetime-local" value="${draft.ended ?? toInput(incident.ended_at, tz)}" required></div>` : html`<div class="field"><span class="name">Ended</span><p class="soft">Still ongoing. It closes when the site recovers.</p></div>`}</div>
+    ${incident.ended_at ? html`<div class="field"><label for="ended">Ended</label><input id="ended" name="ended" type="datetime-local" value="${draft.ended ?? toInput(incident.ended_at, tz)}" required></div>` : html`<div class="field"><span class="name">Ended</span><p class="soft">Still ongoing. ${isPosted ? "It closes when you mark it as resolved." : "It closes when the site recovers."}</p></div>`}</div>
     <p class="hint" style="margin-bottom:16px">Times are in ${tz}. Editing or removing an incident doesn't change the uptime figures.</p>
     <button>Save details</button></form>
-  ${removeBox("Remove this incident", "It disappears from the status page along with its updates. The day still counts as downtime. To clear that too, use the Data tab.", `${base}/remove`)}</div>`);
+  ${removeBox("Remove this incident", isPosted ? "It disappears from the status page along with its updates." : "It disappears from the status page along with its updates. The day still counts as downtime. To clear that too, use the Data tab.", `${base}/remove`)}</div>`);
 }
 
 export function maintenancePage(ctx, items, now) {
@@ -352,7 +407,7 @@ export function maintenancePage(ctx, items, now) {
   ${settings.sites.length > 0 && html`<h2>Show it on your own websites</h2>
   <div class="card"><p>Add this line to a website's HTML. A yellow banner then appears at the top of it for maintenance that includes that site, and never for anything else. You choose how early when you schedule it, up to a month ahead.</p>
     <div class="field"><label for="banner-site">Website</label><select id="banner-site">${settings.sites.map((s) => html`<option value="${s.id}">${s.name}</option>`)}</select></div>
-    <div class="snippet"><code id="banner-code">${`<script src="${ctx.origin}/banner.js" data-sites="${settings.sites[0].id}" defer></script>`}</code><button type="button" class="small" id="banner-copy">Copy</button></div>
+    <div class="snippet"><code id="banner-code">${`<script src="${ctx.origin}/banner.js" data-sites="${settings.sites[0].id}" defer></script>`}</code><button type="button" class="small" data-copy>Copy</button></div>
     <p class="hint" style="margin-top:12px">Building something of your own? Read <a href="/status.json" target="_blank">/status.json</a> from any website or app.</p></div>`}</div>`);
 }
 

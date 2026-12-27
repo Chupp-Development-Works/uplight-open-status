@@ -144,7 +144,7 @@ document.addEventListener("keydown", (event) => {
 
 // The Uplight icon already carries the status. An owner's own logo gets a dot
 // in the corner while something is wrong.
-const DOTS = { partial: "#e5263a", down: "#e5263a", delayed: "#8a94a6" };
+const DOTS = { partial: "#e5263a", slow: "#d9600a", down: "#e5263a", delayed: "#8a94a6" };
 async function markIcon() {
   const link = document.querySelector("link[rel=icon]");
   if (!link) return;

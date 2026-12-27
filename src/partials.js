@@ -29,8 +29,8 @@ export const PARTIALS = {
   </section>{{/maintenance}}`,
 
   incidents: `{{^incidents}}<p class="soft">Nothing to report in the last {{historyDays}} days.</p>{{/incidents}}
-  {{#incidents}}<article class="incident {{#ongoing}}ongoing{{/ongoing}}">
-    <div class="row"><h3>{{>siteLogo}}<a href="{{href}}">{{site}}</a></h3><span class="took">{{#ongoing}}Down for {{duration}} so far{{/ongoing}}{{^ongoing}}Resolved after {{duration}}{{/ongoing}}</span></div>
+  {{#incidents}}<article class="incident {{impact}} {{#ongoing}}ongoing{{/ongoing}}">
+    <div class="row"><h3>{{>siteLogo}}<a href="{{href}}">{{site}}</a></h3><span class="took">{{took}}</span></div>
     <p>{{reason}}</p>
     <p class="soft">{{>when}}</p>
     {{>updates}}
@@ -54,7 +54,7 @@ export const BASE_CSS = `${FONT_CSS}
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font:1rem/1.5 var(--font);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;--status:var(--soft)}
-body.up{--status:var(--up)}body.down{--status:var(--down)}body.partial,body.delayed{--status:var(--partial)}
+body.up{--status:var(--up)}body.down{--status:var(--down)}body.partial,body.slow,body.delayed{--status:var(--partial)}
 h1,h2,h3,p,figure{margin:0}h1,h2,.headline{font-family:var(--heading-font);font-weight:600;letter-spacing:-.015em}h1{font-size:1.15rem}h2{font-size:1.4rem}h3{font-size:1.05rem;font-weight:600}
 a{color:inherit;text-decoration-color:color-mix(in srgb,currentColor 40%,transparent);text-underline-offset:.22em}a:hover{text-decoration-color:currentColor}
 .out::after{content:"";display:inline-block;width:.72em;height:.72em;margin-left:.35em;background:currentColor;-webkit-mask:${OUT} center/contain no-repeat;mask:${OUT} center/contain no-repeat;opacity:.65}.out:hover::after{opacity:1}
@@ -68,7 +68,7 @@ a{color:inherit;text-decoration-color:color-mix(in srgb,currentColor 40%,transpa
 .site-logo{height:1.5em;width:auto;max-width:5em;object-fit:contain;vertical-align:-.4em;margin-right:.5em}
 .about{display:block;margin-top:4px;font-size:1rem;font-weight:400;line-height:1.45;letter-spacing:0;color:var(--soft)}
 .state{white-space:nowrap;font-weight:600;display:inline-flex;align-items:center;gap:.5em}.state::before{content:"";width:.6em;height:.6em;border-radius:50%;background:currentColor}
-.state.up{color:var(--up)}.state.down{color:var(--down)}.state.pending,.state.maintenance{color:var(--soft)}
+.state.up{color:var(--up)}.state.down{color:var(--down)}.state.slow{color:var(--partial)}.state.pending,.state.maintenance{color:var(--soft)}
 .days{display:flex;align-items:flex-end;gap:min(3px,.3%);height:var(--bar-height)}
 .days>*{flex:1 1 0;height:100%;min-width:0;border-radius:2px;background:linear-gradient(to top,var(--up) var(--ok,100%),var(--down) 0)}
 .days>.down:not([style]){background:var(--down)}
@@ -86,7 +86,7 @@ html{scrollbar-color:var(--none) transparent}
 .chart .area{fill:var(--up);opacity:.13}.chart .gap{fill:var(--down);opacity:.38}
 .text{white-space:pre-line;overflow-wrap:anywhere}.update{margin-top:14px;padding-left:16px;border-left:2px solid var(--line)}
 .notice{border-radius:var(--radius);background:var(--notice);color:var(--on-notice);padding:18px 22px;margin-bottom:20px}.notice .name{font-size:1.15rem}.notice .soft{color:inherit}.notice .text{margin-top:6px}
-.incident{padding:20px 0;border-top:1px solid var(--line)}.took{color:var(--soft)}.ongoing .took{color:var(--down);font-weight:600}
+.incident{padding:20px 0;border-top:1px solid var(--line)}.took{color:var(--soft)}.ongoing .took{color:var(--down);font-weight:600}.slow.ongoing .took{color:var(--partial)}
 .button{display:inline-block;padding:10px 18px;border:0;border-radius:var(--radius);background:var(--accent);color:var(--on-accent);font:600 1rem/1.4 var(--font);text-decoration:none;cursor:pointer}.button:hover{background:color-mix(in srgb,var(--accent) 86%,var(--bg))}
 .foot{margin-top:auto;font-size:.95rem;color:var(--soft)}
 .foot-in{width:100%;max-width:var(--width);margin-inline:auto;padding:24px clamp(20px,4vw,40px) 28px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px 28px}

@@ -70,23 +70,27 @@ document.addEventListener("keydown", (event) => {
 const bannerSite = document.getElementById("banner-site");
 if (bannerSite) {
   const code = document.getElementById("banner-code");
-  const copy = document.getElementById("banner-copy");
   bannerSite.addEventListener("change", () => {
     code.textContent = code.textContent.replace(/data-sites="[^"]*"/, `data-sites="${bannerSite.value}"`);
   });
-  copy.addEventListener("click", async () => {
-    try {
-      await navigator.clipboard.writeText(code.textContent);
-      copy.textContent = "Copied";
-    } catch {
-      getSelection().selectAllChildren(code);
-      copy.textContent = "Press Ctrl+C";
-    }
-    setTimeout(() => {
-      copy.textContent = "Copy";
-    }, 2000);
-  });
 }
+
+// Copies the code beside the button.
+document.addEventListener("click", async (event) => {
+  const copy = event.target.closest("[data-copy]");
+  if (!copy) return;
+  const code = copy.parentElement.querySelector("code");
+  try {
+    await navigator.clipboard.writeText(code.textContent);
+    copy.textContent = "Copied";
+  } catch {
+    getSelection().selectAllChildren(code);
+    copy.textContent = "Press Ctrl+C";
+  }
+  setTimeout(() => {
+    copy.textContent = "Copy";
+  }, 2000);
+});
 
 function fade(toast) {
   setTimeout(() => {

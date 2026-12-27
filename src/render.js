@@ -122,8 +122,8 @@ const DAY_PAGE = `<!doctype html>
   {{#folders}}{{#folder}}<h3 class="on-folder">{{folder}}</h3>{{/folder}}{{#sites}}<div class="on-day"><span class="days" aria-hidden="true"><span class="{{status}}"{{#cut}} style="--ok:{{ok}}%"{{/cut}}></span></span><span class="name">{{>siteLogo}}<a href="{{href}}">{{name}}</a></span><span class="soft">{{summary}}</span></div>{{/sites}}{{/folders}}{{/service}}
   <h2>What happened</h2>
   {{^incidents}}<p class="soft">No incidents on this day.</p>{{/incidents}}
-  {{#incidents}}<article class="incident {{#ongoing}}ongoing{{/ongoing}}">
-    <div class="row"><h3>{{>siteLogo}}{{site}}</h3><span class="took">{{#ongoing}}Down for {{duration}} so far{{/ongoing}}{{^ongoing}}Resolved after {{duration}}{{/ongoing}}</span></div>
+  {{#incidents}}<article class="incident {{impact}} {{#ongoing}}ongoing{{/ongoing}}">
+    <div class="row"><h3>{{>siteLogo}}{{site}}</h3><span class="took">{{took}}</span></div>
     <p>{{reason}}</p><p class="soft">{{>when}}</p>{{>updates}}
   </article>{{/incidents}}
 </main>

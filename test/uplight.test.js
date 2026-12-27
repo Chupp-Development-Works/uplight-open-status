@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
 import { createSession, hasAccess, isSignedIn, passwordMatches } from "../src/auth.js";
-import { advance, applyResults, probeAll } from "../src/check.js";
-import { DEFAULTS, newSiteId, requestsProblem, validateConfig } from "../src/config.js";
+import { badge } from "../src/badge.js";
+import { advance, applyResults, checkBeat, probe, probeAll } from "../src/check.js";
+import { DEFAULTS, newSiteId, requestsProblem, siteProblem, validateConfig } from "../src/config.js";
 import { CODE, DAY_MS, newCode } from "../src/store.js";
 import { renderStatus, textOn } from "../src/render.js";
 import { compile } from "../src/template.js";
@@ -129,7 +130,7 @@ test("text colors in every theme are readable", () => {
     const dark = { ...light };
     for (const [, name, value] of (source.split("prefers-color-scheme")[1]?.split("</style>")[0] ?? "").matchAll(/(--[\w-]+): ([^;]+);/g)) dark[name] = value;
     for (const v of [light, dark]) {
-      const pairs = [["--ink", "--bg"], ["--ink", "--card"], ["--soft", "--bg"], ["--soft", "--card"], ["--up", "--bg"], ["--down", "--bg"], ["--partial", "--bg"], ["--on-accent", "--accent"], ["--on-status", "--up"], ["--on-status", "--down"], ["--on-status", "--partial"], ["--on-status", "--soft"], ["--on-notice", "--notice"]];
+      const pairs = [["--ink", "--bg"], ["--ink", "--card"], ["--soft", "--bg"], ["--soft", "--card"], ["--up", "--bg"], ["--down", "--bg"], ["--partial", "--bg"], ["--partial", "--card"], ["--on-accent", "--accent"], ["--on-status", "--up"], ["--on-status", "--down"], ["--on-status", "--partial"], ["--on-status", "--soft"], ["--on-notice", "--notice"]];
       for (const [a, b] of pairs) assert.ok(contrast(v[a], v[b]) >= 4.5, `${file} ${v === dark ? "dark" : "light"} ${a} on ${b}: ${contrast(v[a], v[b]).toFixed(2)}`);
     }
   }
@@ -265,7 +266,7 @@ test("a day page shows what happened, only within the history", () => {
 });
 
 test("the public feed names affected sites and gives away no addresses", () => {
-  const data = { checkedAt: NOW, sites: { a: { status: "up" } }, maintenance: [{ id: 3, title: "Upgrade", details: "", starts_at: NOW - 1, ends_at: NOW + 1, lead_days: 30, site_ids: '["a","gone"]' }] };
+  const data = { checkedAt: NOW, sites: { a: { status: "up" } }, incidents: [], maintenance: [{ id: 3, title: "Upgrade", details: "", starts_at: NOW - 1, ends_at: NOW + 1, lead_days: 30, site_ids: '["a","gone"]' }] };
   const feed = buildFeed(settings, data, NOW, "https://status.example.com/");
   assert.deepEqual(feed.maintenance[0].sites, [{ id: "a", name: "a" }]);
   assert.equal(feed.maintenance[0].active, true);
@@ -361,4 +362,68 @@ test("a folder's daily bars add up everything inside it", () => {
   assert.deepEqual(shop.days.slice(-4).map((d) => [d.status, d.ok]), [["none", 0], ["up", 100], ["down", 50], ["up", 100]]);
   assert.ok(shop.days.at(-2).info.startsWith("A: "));
   assert.deepEqual([shop.uptime, shop.period, shop.days.length], ["80%", "3 days", 90]);
+});
+
+test("three slow checks in a row warn, and one fast one clears it", () => {
+  let state;
+  const seen = [3000, 3000, 3000, 3000, 50].map((ms) => {
+    state = advance(state, { ok: true, ms }, 1, 2000).state;
+    return [state.status, Boolean(state.slow)];
+  });
+  assert.deepEqual(seen, [["up", false], ["up", false], ["up", true], ["up", true], ["up", false]]);
+  assert.equal(advance({ status: "up", slowInARow: 9 }, { ok: true, ms: 9000 }, 1).state.slow, undefined);
+  const slow = view([site("a"), site("b")], { sites: { a: { status: "up", ms: 3000, slow: true }, b: { status: "up", ms: 5 } } });
+  assert.deepEqual([slow.status, slow.headline, slow.sites[0].statusText, slow.sites[0].response], ["slow", "Some systems are slow", "Slow", "3000 ms"]);
+});
+
+test("words on the page are found, even split between two pieces", async () => {
+  const original = globalThis.fetch;
+  const answer = (parts, status = 200) => {
+    globalThis.fetch = async () => new Response(new ReadableStream({ start(c) { for (const p of parts) c.enqueue(new TextEncoder().encode(p)); c.close(); } }), { status });
+  };
+  const check = () => probe(site("a", { contains: "Sign in" }));
+  try {
+    answer(["<h1>Welcome</h1> Si", "gn in"]);
+    assert.equal((await check()).ok, true);
+    answer(["<h1>Database error</h1>"]);
+    assert.deepEqual([(await check()).ok, (await check()).reason], [false, "The page loaded without its usual content"]);
+    answer(["Sign in"], 500);
+    assert.equal((await check()).reason, "HTTP 500");
+    answer([]);
+    assert.equal((await check()).ok, false);
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
+test("pings: nothing to judge before the first, then down when they stop", () => {
+  const s = { every: 5 };
+  assert.equal(checkBeat(s, undefined, NOW), null);
+  assert.equal(checkBeat(s, NOW - 6 * 60_000, NOW).ok, true);
+  assert.equal(checkBeat(s, NOW - 6 * 60_000 - 1, NOW).ok, false);
+  assert.equal(siteProblem({ id: "a", name: "A", every: 5 }), null);
+  assert.ok(siteProblem({ id: "a", name: "A", every: 7 }));
+  assert.ok(siteProblem(site("a", { slowMs: NaN })) && siteProblem(site("a", { slowMs: 9000 })) && siteProblem(site("a", { method: "HEAD", contains: "x" })));
+  const { sites } = applyResults({ sites: {}, today: {} }, { a: checkBeat(s, 1, NOW) }, [], NOW);
+  assert.deepEqual(sites.a.recent, []);
+});
+
+test("a posted incident changes the status it names, and never improves one", () => {
+  const post = (extra) => ({ id: 9, site_id: "", reason: "", title: "Logins; are <failing>", impact: "slow", site_ids: '["a","b","gone"]', started_at: NOW - 300_000, ended_at: null, ...extra });
+  const sites = { a: { status: "up", ms: 5 }, b: { status: "down", ms: null }, c: { status: "up", ms: 5 } };
+  const all = [site("a"), site("b"), site("c")];
+  const shown = view(all, { sites, incidents: [post()] });
+  assert.deepEqual(shown.sites.map((s) => s.status), ["slow", "down", "up"]);
+  assert.deepEqual([shown.incidents[0].site, shown.incidents[0].reason, shown.incidents[0].took], ["Logins; are <failing>", "Affects a, b", "Slow for 5m so far"]);
+  assert.equal(shown.sites[0].days.at(-1).info, "Logins, are <failing>, still ongoing");
+  assert.equal(shown.sites[0].uptime, "No data"); // Uptime only comes from checks.
+  assert.deepEqual(view(all, { sites, incidents: [post({ impact: "down" })] }).sites.map((s) => s.status), ["down", "down", "up"]);
+  assert.deepEqual(view(all, { sites, incidents: [post({ ended_at: NOW })] }).sites.map((s) => s.status), ["up", "down", "up"]);
+  assert.equal(view([site("z")], { incidents: [post()] }).incidents.length, 0);
+});
+
+test("badges are escaped and say what they show", () => {
+  const svg = badge("A & <B>", "down");
+  assert.ok(svg.includes("A &amp; &lt;B&gt;: down") && !svg.includes("<B>"));
+  assert.ok(badge("x", "delayed").includes("x: unknown"));
 });

@@ -34,7 +34,8 @@ async function createTables(db) {
   const results = await db.batch([
     db.prepare("CREATE TABLE IF NOT EXISTS state (id INTEGER PRIMARY KEY, checked_at INTEGER NOT NULL, sites TEXT NOT NULL)"),
     db.prepare("CREATE TABLE IF NOT EXISTS days (day INTEGER PRIMARY KEY, sites TEXT NOT NULL)"),
-    db.prepare("CREATE TABLE IF NOT EXISTS incidents (id INTEGER PRIMARY KEY, site_id TEXT NOT NULL, reason TEXT NOT NULL, started_at INTEGER NOT NULL, ended_at INTEGER, told INTEGER NOT NULL DEFAULT 0, alert_problem TEXT NOT NULL DEFAULT '')"),
+    db.prepare("CREATE TABLE IF NOT EXISTS incidents (id INTEGER PRIMARY KEY, site_id TEXT NOT NULL, reason TEXT NOT NULL, started_at INTEGER NOT NULL, ended_at INTEGER, told INTEGER NOT NULL DEFAULT 0, alert_problem TEXT NOT NULL DEFAULT '', title TEXT NOT NULL DEFAULT '', impact TEXT NOT NULL DEFAULT '', site_ids TEXT NOT NULL DEFAULT '[]')"),
+    db.prepare("CREATE TABLE IF NOT EXISTS beats (site_id TEXT PRIMARY KEY, at INTEGER NOT NULL) WITHOUT ROWID"),
     db.prepare("CREATE TABLE IF NOT EXISTS updates (id INTEGER PRIMARY KEY, incident_id INTEGER NOT NULL, posted_at INTEGER NOT NULL, message TEXT NOT NULL)"),
     db.prepare("CREATE TABLE IF NOT EXISTS maintenance (id INTEGER PRIMARY KEY, title TEXT NOT NULL, details TEXT NOT NULL, starts_at INTEGER NOT NULL, ends_at INTEGER NOT NULL, site_ids TEXT NOT NULL, lead_days INTEGER NOT NULL DEFAULT 7)"),
     db.prepare("CREATE TABLE IF NOT EXISTS settings (id INTEGER PRIMARY KEY, data TEXT NOT NULL)"),
@@ -53,6 +54,14 @@ async function createTables(db) {
       db.prepare("ALTER TABLE incidents ADD COLUMN told INTEGER NOT NULL DEFAULT 0"),
       db.prepare("ALTER TABLE incidents ADD COLUMN alert_problem TEXT NOT NULL DEFAULT ''"),
       db.prepare("UPDATE incidents SET told = 3 WHERE ended_at IS NOT NULL"), // Too old to announce.
+    ]);
+  }
+  // Incidents the owner posts. Those have no site_id, and list theirs in site_ids.
+  if (!has("impact")) {
+    await db.batch([
+      db.prepare("ALTER TABLE incidents ADD COLUMN title TEXT NOT NULL DEFAULT ''"),
+      db.prepare("ALTER TABLE incidents ADD COLUMN impact TEXT NOT NULL DEFAULT ''"),
+      db.prepare("ALTER TABLE incidents ADD COLUMN site_ids TEXT NOT NULL DEFAULT '[]'"),
     ]);
   }
   if (!has("code")) {
@@ -90,15 +99,37 @@ export async function saveSettings(db, settings) {
 }
 
 export async function loadPlan(db, at, defaults) {
-  const [state, settings, maintenance] = await db.batch([
+  const [state, settings, maintenance, beats] = await db.batch([
     db.prepare("SELECT checked_at FROM state WHERE id = 1"),
     db.prepare(SETTINGS),
     db.prepare("SELECT site_ids FROM maintenance WHERE starts_at <= ?1 AND ends_at > ?1").bind(at),
+    db.prepare("SELECT site_id, at FROM beats"),
   ]);
   return {
     settings: readSettings(settings, defaults),
     paused: new Set(maintenance.results.flatMap((m) => JSON.parse(m.site_ids))),
     checkedAt: state.results[0]?.checked_at ?? 0,
+    beats: Object.fromEntries(beats.results.map((b) => [b.site_id, b.at])),
+  };
+}
+
+// Skips the write if one came in the last 20 seconds, so a script stuck in a
+// loop can't use up the day's writes.
+export async function saveBeat(db, siteId, at) {
+  await db.prepare("INSERT INTO beats (site_id, at) VALUES (?1, ?2) ON CONFLICT (site_id) DO UPDATE SET at = ?2 WHERE at < ?2 - 20000").bind(siteId, at).run();
+}
+
+// What the manager's list of sites needs.
+export async function loadStates(db) {
+  const [state, open, beats] = await db.batch([
+    db.prepare("SELECT sites FROM state WHERE id = 1"),
+    db.prepare("SELECT site_id, impact, site_ids, ended_at FROM incidents WHERE site_id = '' AND ended_at IS NULL"),
+    db.prepare("SELECT site_id, at FROM beats"),
+  ]);
+  return {
+    sites: state.results[0] ? JSON.parse(state.results[0].sites) : {},
+    incidents: open.results,
+    beats: Object.fromEntries(beats.results.map((b) => [b.site_id, b.at])),
   };
 }
 
@@ -245,7 +276,7 @@ export async function loadForPage(db, now, defaults) {
   const [state, days, incidents, updates, maintenance, settings] = await db.batch([
     db.prepare("SELECT checked_at, sites FROM state WHERE id = 1"),
     db.prepare("SELECT day, sites FROM days WHERE day >= ?").bind(firstDay),
-    db.prepare("SELECT id, site_id, reason, started_at, ended_at FROM incidents ORDER BY id DESC LIMIT ?").bind(INCIDENTS_LOADED),
+    db.prepare("SELECT id, site_id, reason, started_at, ended_at, title, impact, site_ids FROM incidents ORDER BY id DESC LIMIT ?").bind(INCIDENTS_LOADED),
     db.prepare("SELECT incident_id, posted_at, message FROM updates WHERE incident_id IN (SELECT id FROM incidents ORDER BY id DESC LIMIT ?) ORDER BY id DESC").bind(INCIDENTS_LOADED),
     db.prepare("SELECT id, title, details, starts_at, ends_at, site_ids, lead_days FROM maintenance WHERE ends_at > ? ORDER BY starts_at").bind(now),
     db.prepare(SETTINGS),

@@ -1,7 +1,7 @@
 // The Uplight icon: an arrow whose shaft is a beam of light. The beam follows
 // the overall status, so an outage shows in the browser tab.
 // Not covered by the software license. See BRAND.md.
-const BEAMS = { up: "#5fd3a0", partial: "#f5b041", delayed: "#f5b041", down: "#ff6b5e" };
+const BEAMS = { up: "#5fd3a0", partial: "#f5b041", slow: "#f5b041", delayed: "#f5b041", down: "#ff6b5e" };
 
 export const uplightIcon = (status) => {
   const color = BEAMS[status] ?? "#aab6c6";

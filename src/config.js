@@ -3,6 +3,11 @@ import { isTimezone } from "./time.js";
 // The free plan allows 50 outside requests per run. 40 leaves headroom.
 export const MAX_SITES = 40;
 export const METHODS = ["GET", "HEAD", "POST"];
+// How often something that pings Uplight does so, in minutes.
+export const BEAT_EVERY = [1, 5, 10, 15, 30, 60, 360, 720, 1440, 10080];
+
+// These send pings to Uplight instead of being checked at an address.
+export const isHeartbeat = (site) => site.every !== undefined;
 
 const MAX_CSS = 20_000;
 
@@ -59,8 +64,12 @@ export function siteProblem(site) {
   if (site.name.length > 60) return "Keep the name under 60 characters.";
   if (site.about !== undefined && site.about.length > 120) return "Keep the description under 120 characters.";
   if (site.folder !== undefined && site.folder.length > MAX_FOLDER_NAME) return `Keep the folder name under ${MAX_FOLDER_NAME} characters.`;
-  if (!isHttpUrl(site.url)) return "Enter a full address to check, starting with https:// or http://.";
   if (site.link !== undefined && !isHttpUrl(site.link)) return "The public link must start with https:// or http://.";
+  if (isHeartbeat(site)) return BEAT_EVERY.includes(site.every) ? null : "Choose how often it pings.";
+  if (!isHttpUrl(site.url)) return "Enter a full address to check, starting with https:// or http://.";
+  if (site.contains !== undefined && (!site.contains || site.contains.length > 200)) return "Keep the words to look for under 200 characters.";
+  if (site.contains !== undefined && site.method === "HEAD") return "HEAD doesn't fetch the page, so there are no words to look for. Use GET.";
+  if (site.slowMs !== undefined && !(site.slowMs >= 100 && site.slowMs <= 8000)) return "Slow must be from 0.1 to 8 seconds. After 8 seconds a check counts as failed.";
   if (site.method !== undefined && !METHODS.includes(site.method)) return `The method must be one of ${METHODS.join(", ")}.`;
   if (site.expect !== undefined && !(Array.isArray(site.expect) && site.expect.length > 0 && site.expect.every((c) => Number.isInteger(c) && c >= 100 && c <= 599))) {
     return "Status codes must be numbers from 100 to 599, like 200, 401.";

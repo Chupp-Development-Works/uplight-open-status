@@ -3,13 +3,13 @@ import { TEST_ALERT } from "./alerts.js";
 import { probe } from "./check.js";
 import cloudflareCloud from "./third-party/cloudflare-cloud.png";
 import appJs from "./manage.client.js";
-import { allGroups, folderNames, LEAD_DAYS, lookProblem, MAX_FOLDER_NAME, MAX_SITES, newSiteId, requestsProblem, siteProblem } from "./config.js";
+import { allGroups, folderNames, isHeartbeat, LEAD_DAYS, lookProblem, MAX_FOLDER_NAME, MAX_SITES, newSiteId, requestsProblem, siteProblem } from "./config.js";
 import { isNewer, latestVersion, version } from "./update.js";
 import * as pages from "./manage-pages.js";
 import { channelsIn, deliver, forward } from "./notify.js";
-import { AREAS, ensureSchema, exportAll, findRequests, loadForPage, loadSettings, loadVersion, logActivity, newCode, removeAsset, removeData, saveAsset, saveSettings } from "./store.js";
+import { AREAS, ensureSchema, exportAll, findRequests, loadForPage, loadSettings, loadStates, loadVersion, logActivity, newCode, removeAsset, removeData, saveAsset, saveSettings } from "./store.js";
 import { dayOf, dayToText, fromInput, textToDay, toInput } from "./time.js";
-import { buildChart, buildSites } from "./view.js";
+import { buildChart, buildSites, siteStatus } from "./view.js";
 import { variableDefaults, variableValues } from "./variables.js";
 
 const MAX_BODY_BYTES = 300 * 1024;
@@ -31,9 +31,13 @@ const redirect = (path, message, headers = {}) =>
 const text = (form, name) => String(form.get(name) ?? "").replace(/\r\n/g, "\n").trim();
 
 function readSite(form) {
-  const site = { name: text(form, "name"), url: text(form, "url") };
+  const site = { name: text(form, "name") };
   if (text(form, "about")) site.about = text(form, "about");
   if (text(form, "link")) site.link = text(form, "link");
+  if (text(form, "kind") === "beat") return { ...site, every: Number(text(form, "every")) };
+  site.url = text(form, "url");
+  if (text(form, "contains")) site.contains = text(form, "contains");
+  if (text(form, "slow")) site.slowMs = Math.round(Number(text(form, "slow").replace(",", ".")) * 1000);
   if (text(form, "method") !== "GET") site.method = text(form, "method");
   if (text(form, "expect")) site.expect = text(form, "expect").split(/[\s,]+/).filter(Boolean).map(Number);
   return site;
@@ -147,10 +151,10 @@ async function accessEmail(access) {
 }
 
 async function showSites({ db, ctx }) {
-  const state = await db.prepare("SELECT sites FROM state WHERE id = 1").first();
-  const states = state ? JSON.parse(state.sites) : {};
-  const charts = Object.fromEntries(Object.entries(states).map(([id, s]) => [id, buildChart(s.recent)]));
-  return send(pages.sitesPage(ctx, states, charts));
+  const { sites, incidents, beats } = await loadStates(db);
+  const statuses = Object.fromEntries(ctx.settings.sites.map(({ id }) => [id, siteStatus(id, sites[id], incidents)]));
+  const charts = Object.fromEntries(Object.entries(sites).map(([id, s]) => [id, buildChart(s.recent)]));
+  return send(pages.sitesPage(ctx, statuses, charts, beats));
 }
 
 // Sites are stored in the order they show, one folder after another.
@@ -222,11 +226,16 @@ async function sites({ log, db, now, settings, ctx, isPost, form, id, action }, 
   const index = list.findIndex((s) => s.id === id);
   if (!isNew && index < 0) return null;
 
-  if (!isPost) return action ? null : send(pages.sitePage(ctx, isNew ? {} : list[index], { id: isNew ? undefined : id }));
+  if (!isPost) {
+    if (action) return null;
+    const last = isNew ? null : (await loadStates(db)).beats[id];
+    return send(pages.sitePage(ctx, isNew ? {} : list[index], { id: isNew ? undefined : id, last }));
+  }
 
   if (action === "remove" && !isNew) {
     await save({ sites: list.filter((s) => s.id !== id) });
     await removeAsset(db, `site:${id}`);
+    await db.prepare("DELETE FROM beats WHERE site_id = ?").bind(id).run();
     await log(`Removed the site ${list[index].name}`);
     return redirect("/manage", "removed");
   }
@@ -237,10 +246,13 @@ async function sites({ log, db, now, settings, ctx, isPost, form, id, action }, 
   const { file, problem: logoProblem } = readLogo(form);
   if (!isNew && list[index].logo) site.logo = list[index].logo;
   if (!isNew && list[index].folder) site.folder = list[index].folder;
+  // Its last ping would be out of date if it ever goes back to pinging.
+  if (!isNew && !isHeartbeat(site) && isHeartbeat(list[index]) && text(form, "action") !== "test") await db.prepare("DELETE FROM beats WHERE site_id = ?").bind(id).run();
+  if (isHeartbeat(site)) site.key = (!form.has("newKey") && !isNew && list[index].key) || crypto.randomUUID().replaceAll("-", "");
   const options = { id: isNew ? undefined : id, lostFile: Boolean(file) };
   const problem = siteProblem(site) ?? logoProblem ?? (isNew && list.length >= MAX_SITES ? `The limit is ${MAX_SITES} sites.` : null);
-  if (problem) return send(pages.sitePage({ ...ctx, problem }, { ...site, expect: text(form, "expect") }, options), 400);
-  if (text(form, "action") === "test") return send(pages.sitePage(ctx, site, { ...options, result: await probe(site) }));
+  if (problem) return send(pages.sitePage({ ...ctx, problem }, { ...site, expect: text(form, "expect"), slow: text(form, "slow") }, options), 400);
+  if (text(form, "action") === "test" && !isHeartbeat(site)) return send(pages.sitePage(ctx, site, { ...options, result: await probe(site) }));
   if (file) {
     await saveAsset(db, `site:${site.id}`, file);
     site.logo = now;
@@ -250,7 +262,9 @@ async function sites({ log, db, now, settings, ctx, isPost, form, id, action }, 
   }
   await save({ sites: inOrder({ sites: isNew ? [...list, site] : list.with(index, site), folders: settings.folders }) });
   await log(isNew ? `Added the site ${site.name}` : `Edited the site ${site.name}`);
-  return redirect("/manage", "saved");
+  // Straight to the address it has to ping.
+  const showKey = isHeartbeat(site) && site.key !== list[index]?.key;
+  return showKey ? redirect(`/manage/sites/${site.id}`, "beat") : redirect("/manage", "saved");
 }
 
 function readLook(form) {
@@ -292,7 +306,7 @@ async function look({ log, db, now, settings, ctx, isPost, form, themes }, save)
 
 async function alerts({ log, db, env, url, settings, ctx, isPost, form }, save) {
   const show = async (values, problem, status = 200) => {
-    const { results } = await db.prepare("SELECT id, site_id, started_at, ended_at, told, alert_problem FROM incidents ORDER BY id DESC LIMIT 10").all();
+    const { results } = await db.prepare("SELECT id, site_id, started_at, ended_at, told, alert_problem FROM incidents WHERE site_id != '' ORDER BY id DESC LIMIT 10").all();
     return send(pages.alertsPage({ ...ctx, problem }, values, results, channelsIn(settings.alerts) > 0), status);
   };
   if (!isPost) return show(settings.alerts);
@@ -404,16 +418,44 @@ async function requests({ log, db, now, url, env, settings, ctx, isPost, form, i
   return new Response(null, { status: 303, headers: { Location: `${back}message=${choice === "remove" ? "removed" : `to-${choice}`}`, "Cache-Control": "no-store" } });
 }
 
+function readPost(form, settings) {
+  const known = new Set(settings.sites.map((s) => s.id));
+  return { title: text(form, "title"), impact: text(form, "impact"), sites: form.getAll("sites").filter((s) => known.has(s)), started: text(form, "started"), message: text(form, "message") };
+}
+
+const postProblem = ({ title, impact, sites }, started, now) =>
+  !title || title.length > 120 ? "Enter a title of up to 120 characters."
+  : !["slow", "down"].includes(impact) ? "Choose how bad it is."
+  : sites.length === 0 ? "Choose at least one affected site."
+  : Number.isNaN(started) ? "Enter a valid start."
+  : started > now ? "The start can't be in the future."
+  : null;
+
 async function incidents({ log, db, now, settings, ctx, isPost, form, id, action, subId, subAction }) {
   if (!id) {
     if (isPost) return null;
     const { results } = await db.prepare("SELECT * FROM incidents ORDER BY id DESC LIMIT 100").all();
     return send(pages.incidentsPage(ctx, results, now));
   }
+  const tz = settings.timezone;
+  if (id === "new") {
+    if (action) return null;
+    if (!isPost) return send(pages.postPage(ctx, { impact: "down", sites: [], started: toInput(now, tz) }));
+    const values = readPost(form, settings);
+    const started = values.started === toInput(now, tz) ? now : fromInput(values.started, tz);
+    const problem = postProblem(values, started, now) ?? (values.message.length > 1000 ? "Keep the message under 1,000 characters." : null);
+    if (problem) return send(pages.postPage({ ...ctx, problem }, values), 400);
+    const { id: newId } = await db.prepare("INSERT INTO incidents (site_id, reason, started_at, title, impact, site_ids) VALUES ('', '', ?, ?, ?, ?) RETURNING id")
+      .bind(started, values.title, values.impact, JSON.stringify(values.sites)).first();
+    if (values.message) await db.prepare("INSERT INTO updates (incident_id, posted_at, message) VALUES (?, ?, ?)").bind(newId, now, values.message).run();
+    await log(`Posted the incident "${values.title}"`);
+    return redirect(`/manage/incidents/${newId}`, "incident");
+  }
   const incident = await db.prepare("SELECT * FROM incidents WHERE id = ?").bind(id).first();
   if (!incident) return null;
   const path = `/manage/incidents/${incident.id}`;
-  const where = settings.sites.find((s) => s.id === incident.site_id)?.name ?? incident.site_id;
+  const isPosted = incident.site_id === "";
+  const where = isPosted ? `"${incident.title}"` : (settings.sites.find((s) => s.id === incident.site_id)?.name ?? incident.site_id);
   const show = async (problem, draft) => {
     const { results } = await db.prepare("SELECT * FROM updates WHERE incident_id = ? ORDER BY id DESC").bind(incident.id).all();
     return send(pages.incidentPage({ ...ctx, problem }, incident, results, draft), problem ? 400 : 200);
@@ -435,24 +477,31 @@ async function incidents({ log, db, now, settings, ctx, isPost, form, id, action
   }
   if (action === "updates" && !subId) {
     const message = text(form, "message");
-    if (!message || message.length > 1000) return show("Write an update of up to 1,000 characters.", { message });
-    await db.prepare("INSERT INTO updates (incident_id, posted_at, message) VALUES (?, ?, ?)").bind(incident.id, now, message).run();
+    const resolve = isPosted && incident.ended_at === null && text(form, "action") === "resolve";
+    if ((!message && !resolve) || message.length > 1000) return show("Write an update of up to 1,000 characters.", { message });
+    if (message) await db.prepare("INSERT INTO updates (incident_id, posted_at, message) VALUES (?, ?, ?)").bind(incident.id, now, message).run();
+    if (resolve) {
+      await db.prepare("UPDATE incidents SET ended_at = ? WHERE id = ? AND ended_at IS NULL").bind(now, incident.id).run();
+      await log(`Resolved ${where}`);
+      return redirect(path, "resolved");
+    }
     await log(`Posted an update for ${where}`);
     return redirect(path, "posted");
   }
   if (action) return null;
 
-  const draft = { reason: text(form, "reason"), started: text(form, "started"), ended: text(form, "ended") };
+  const draft = { ...(isPosted && readPost(form, settings)), reason: text(form, "reason"), started: text(form, "started"), ended: text(form, "ended") };
   // Inputs have no seconds, so an untouched time keeps its exact stored value.
   const read = (value, stored) => (value === toInput(stored, settings.timezone) ? stored : fromInput(value, settings.timezone));
   const started = read(draft.started, incident.started_at);
   const ended = incident.ended_at ? read(draft.ended, incident.ended_at) : null;
-  if (!draft.reason || draft.reason.length > 200) return show("Enter a reason of up to 200 characters.", draft);
+  if (!isPosted && (!draft.reason || draft.reason.length > 200)) return show("Enter a reason of up to 200 characters.", draft);
   if (Number.isNaN(started) || Number.isNaN(ended)) return show("Enter a valid date and time.", draft);
+  if (isPosted && postProblem(draft, started, now)) return show(postProblem(draft, started, now), draft);
   if (started > (ended ?? now)) return show(ended ? "The end must come after the start." : "The start can't be in the future.", draft);
   // Leaves ended_at alone while ongoing, in case a check closes it meanwhile.
-  await db.prepare("UPDATE incidents SET reason = ?, started_at = ?, ended_at = COALESCE(?, ended_at) WHERE id = ?")
-    .bind(draft.reason, started, ended, incident.id).run();
+  await db.prepare("UPDATE incidents SET reason = ?, started_at = ?, ended_at = COALESCE(?, ended_at), title = ?, impact = ?, site_ids = ? WHERE id = ?")
+    .bind(...(isPosted ? ["", started, ended, draft.title, draft.impact, JSON.stringify(draft.sites)] : [draft.reason, started, ended, "", "", "[]"]), incident.id).run();
   await log(`Edited an incident for ${where}`);
   return redirect(path, "saved");
 }

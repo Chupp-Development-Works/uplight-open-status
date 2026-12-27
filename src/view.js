@@ -9,13 +9,14 @@ const HEADLINES = {
   up: "All systems are up",
   partial: "Some systems are down",
   down: "All systems are down",
+  slow: "Some systems are slow",
   maintenance: "Maintenance in progress",
   pending: "Waiting for the first check",
   delayed: "Checks are delayed, so this may be out of date",
 };
 // Reads better than "All systems" when there is only one.
-const ONE_SITE = { up: "is up", down: "is down" };
-const SITE_TEXT = { up: "Up", down: "Down", maintenance: "Maintenance", pending: "Checking" };
+const ONE_SITE = { up: "is up", down: "is down", slow: "is slow" };
+const SITE_TEXT = { up: "Up", slow: "Slow", down: "Down", maintenance: "Maintenance", pending: "Checking" };
 
 const INCIDENTS_SHOWN = 20;
 const dateText = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
@@ -31,8 +32,23 @@ function overallStatus(sites, checkedAt, now) {
   const down = sites.filter((s) => s.status === "down").length;
   if (down > 0 && down === sites.length) return "down";
   if (down > 0) return "partial";
+  if (sites.some((s) => s.status === "slow")) return "slow";
   if (sites.some((s) => s.status === "maintenance")) return "maintenance";
   return sites.some((s) => s.status === "up") ? "up" : "pending";
+}
+
+// Incidents the owner posted have no site of their own, and can cover several.
+const isPosted = (incident) => incident.site_id === "";
+const sitesIn = (incident) => (isPosted(incident) ? JSON.parse(incident.site_ids) : [incident.site_id]);
+
+// A site's status for people: what the checks say, plus anything the owner has
+// posted about it. A post can make it look worse than the checks, never better.
+export function siteStatus(id, state, incidents) {
+  const status = state?.status ?? "pending";
+  if (status === "down" || status === "maintenance") return status;
+  const posted = incidents.filter((i) => isPosted(i) && i.ended_at === null && sitesIn(i).includes(id)).map((i) => i.impact);
+  if (posted.includes("down")) return "down";
+  return posted.includes("slow") || state?.slow ? "slow" : status;
 }
 
 // The saved reason stays short and exact. Visitors get it in plain words.
@@ -98,6 +114,7 @@ function describeFolder(sites) {
   const down = count("down");
   const [folderStatus, folderText] =
     down ? ["down", down === sites.length ? "Down" : `${down} of ${sites.length} down`]
+    : count("slow") ? ["slow", count("slow") === sites.length ? "Slow" : `${count("slow")} of ${sites.length} slow`]
     : count("maintenance") ? ["maintenance", "Maintenance"]
     : count("up") ? ["up", "Up"]
     : ["pending", "Checking"];
@@ -118,18 +135,25 @@ function describeDay(counts, date) {
   return { status, ok, label: `${date}: ${percent(total, down)} uptime${removed ? `, some ${MARKED}` : ""}` };
 }
 
+const IMPACT = { slow: "Slow", down: "Down" };
+
 function describeIncident(i, names, updates, settings, now) {
   const time = (ms) => formatTime(ms, settings.timezone);
+  const lasted = duration((i.ended_at ?? now) - i.started_at);
+  const sites = sitesIn(i).filter((id) => names.has(id));
+  const affects = sites.map((id) => names.get(id)).join(", ");
   return {
-    site: names.get(i.site_id),
-    siteLogo: siteLogo(settings.sites.find((s) => s.id === i.site_id)),
-    reason: plainReason(i.reason),
+    site: isPosted(i) ? i.title : affects,
+    siteLogo: sites.length === 1 ? siteLogo(settings.sites.find((s) => s.id === sites[0])) : "",
+    reason: isPosted(i) ? `Affects ${affects}` : plainReason(i.reason),
+    impact: i.impact === "slow" ? "slow" : "down",
+    took: i.ended_at === null ? `${IMPACT[i.impact] ?? "Down"} for ${lasted} so far` : `Resolved after ${lasted}`,
     startedAt: i.started_at,
     endedAt: i.ended_at ?? "",
     started: time(i.started_at),
     ended: i.ended_at ? time(i.ended_at) : "",
     when: i.ended_at ? formatRange(i.started_at, i.ended_at, settings.timezone) : time(i.started_at),
-    duration: duration((i.ended_at ?? now) - i.started_at),
+    duration: lasted,
     ongoing: i.ended_at === null,
     href: `/day/${dayToText(dayOf(i.started_at, settings.timezone))}`,
     updates: updates.filter((u) => u.incident_id === i.id).map((u) => ({ at: u.posted_at, time: time(u.posted_at), message: u.message })),
@@ -137,7 +161,7 @@ function describeIncident(i, names, updates, settings, now) {
 }
 
 const visibleIncidents = (data, names, now) =>
-  data.incidents.filter((i) => names.has(i.site_id) && (i.ended_at ?? now) > now - HISTORY_DAYS * DAY_MS);
+  data.incidents.filter((i) => sitesIn(i).some((id) => names.has(id)) && (i.ended_at ?? now) > now - HISTORY_DAYS * DAY_MS);
 
 // The daily bars, and the uptime they add up to.
 function buildHistory(calendar, countsOf, infoOf) {
@@ -183,17 +207,20 @@ export function buildSites(settings, data, now) {
   // "site day" -> what happened, for the pop-up on each bar.
   const happened = new Map();
   for (const i of visibleIncidents(data, names, now)) {
-    const text = `${plainReason(i.reason)}, ${i.ended_at ? duration(i.ended_at - i.started_at) : "still ongoing"}`;
+    // The page splits these on "; ", so a title can't have one.
+    const text = `${isPosted(i) ? i.title.replaceAll("; ", ", ") : plainReason(i.reason)}, ${i.ended_at ? duration(i.ended_at - i.started_at) : "still ongoing"}`;
     const last = dayOf(i.ended_at ?? now, settings.timezone);
     for (let day = Math.max(today - HISTORY_DAYS + 1, dayOf(i.started_at, settings.timezone)); day <= last; day++) {
-      const key = `${i.site_id} ${day}`;
-      happened.set(key, [...(happened.get(key) ?? []), text]);
+      for (const id of sitesIn(i)) {
+        const key = `${id} ${day}`;
+        happened.set(key, [...(happened.get(key) ?? []), text]);
+      }
     }
   }
 
   const sites = settings.sites.map((site) => {
     const state = data.sites[site.id];
-    const status = state?.status ?? "pending";
+    const status = siteStatus(site.id, state, data.incidents);
     return {
       id: site.id,
       name: site.name,
@@ -203,9 +230,9 @@ export function buildSites(settings, data, now) {
       about: site.about ?? "",
       status,
       statusText: SITE_TEXT[status],
-      ...flags(status, ["up", "down", "maintenance", "pending"]),
+      ...flags(status, ["up", "slow", "down", "maintenance", "pending"]),
       ...buildHistory(calendar, ({ record }) => record?.[site.id], ({ day }) => happened.get(`${site.id} ${day}`)?.join("; ") ?? ""),
-      response: status === "up" && state.ms !== null ? `${state.ms} ms` : "",
+      response: ["up", "slow"].includes(status) && state?.ms != null ? `${state.ms} ms` : "",
       chart: buildChart(state?.recent) ?? false,
     };
   });
@@ -259,7 +286,7 @@ export function buildDay(settings, data, day, now, siteId) {
   const text = dayToText(day);
   const pageFor = (d) => `/day/${dayToText(d)}${siteId ? `/${siteId}` : ""}`;
   const incidents = visibleIncidents(data, names, now)
-    .filter((i) => !siteId || i.site_id === siteId)
+    .filter((i) => !siteId || sitesIn(i).includes(siteId))
     .filter((i) => dayOf(i.started_at, settings.timezone) <= day && dayOf(i.ended_at ?? now, settings.timezone) >= day)
     .map((i) => describeIncident(i, names, data.updates, settings, now));
   const sites = settings.sites.map((site) => {
@@ -284,7 +311,7 @@ export function buildDay(settings, data, day, now, siteId) {
 // What other websites can read: /status.json, and the banner script that uses it.
 export function buildFeed(settings, data, now, url) {
   const names = new Map(settings.sites.map((s) => [s.id, s.name]));
-  const sites = settings.sites.map((s) => ({ id: s.id, name: s.name, folder: s.folder ?? "", status: data.sites[s.id]?.status ?? "pending" }));
+  const sites = settings.sites.map((s) => ({ id: s.id, name: s.name, folder: s.folder ?? "", status: siteStatus(s.id, data.sites[s.id], data.incidents) }));
   return {
     title: settings.title,
     url,

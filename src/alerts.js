@@ -53,7 +53,7 @@ export async function sendAlerts(env, settings, sites, at) {
   const channels = channelsIn(alerts);
   if (channels === 0) return;
   const db = env.DB;
-  const { results } = await db.prepare("SELECT id, site_id, reason, started_at, ended_at, told FROM incidents WHERE told < ? AND ((ended_at IS NULL AND told = 0) OR ended_at > ?) ORDER BY id")
+  const { results } = await db.prepare("SELECT id, site_id, reason, started_at, ended_at, told FROM incidents WHERE site_id != '' AND told < ? AND ((ended_at IS NULL AND told = 0) OR ended_at > ?) ORDER BY id")
     .bind(ALL, at - HOUR_MS).all();
 
   const events = [];
