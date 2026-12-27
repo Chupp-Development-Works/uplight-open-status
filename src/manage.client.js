@@ -346,8 +346,22 @@ async function poll() {
 poll();
 setInterval(poll, LIVE_MS);
 
-const newFolder = document.querySelector(".new-folder");
-newFolder?.addEventListener("toggle", () => newFolder.open && newFolder.querySelector("input").focus());
+// The small forms for adding and renaming a folder. "toggle" doesn't bubble, so
+// it's caught on the way down.
+document.addEventListener("toggle", (event) => {
+  if (event.target.matches?.(".rename[open]")) event.target.querySelector("input[name=name]").select();
+}, true);
+function closeForm(form) {
+  form.reset();
+  const box = form.closest(".rename");
+  box.open = false;
+  box.querySelector("summary").focus();
+}
+document.addEventListener("click", (event) => event.target.closest("[data-close]") && closeForm(event.target.form));
+document.addEventListener("keydown", (event) => {
+  const form = event.key === "Escape" && event.target.closest?.(".rename form");
+  if (form) closeForm(form);
+});
 
 // Sites: drag a site by its grip, or anywhere on it with a mouse. Folders move by
 // their grip, and take their sites along.
