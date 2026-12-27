@@ -129,7 +129,7 @@ export async function handleManage(request, env, { access, defaults, themes, ren
   else if (section === "maintenance") response = await maintenance(route);
   else if (section === "update" && !id && !isPost) {
     const latest = await latestVersion();
-    response = send(pages.updatePage(ctx, version, latest, isNewer(latest, version)));
+    response = send(pages.updatePage(ctx, latest, isNewer(latest, version)));
   } else if (section === "alerts" && !id) response = await alerts({ ...route, env, url }, save);
   else if (section === "data") response = await data({ ...route, defaults, url });
   else if (section === "requests") response = await requests({ ...route, env, url }, save);
@@ -320,7 +320,7 @@ async function data({ log, db, now, settings, ctx, isPost, form, id, action, def
   const today = dayOf(now, settings.timezone);
   const show = async (values, problem) => {
     const counts = await db.prepare("SELECT (SELECT COUNT(*) FROM days) AS days, (SELECT COUNT(*) FROM incidents) AS incidents, (SELECT COUNT(*) FROM requests) AS requests").first();
-    const sites = buildSites(settings, await loadForPage(db, now, defaults), now);
+    const { sites } = buildSites(settings, await loadForPage(db, now, defaults), now);
     const removed = Number(url.searchParams.get("days") ?? 0);
     return send(pages.dataPage({ ...ctx, problem }, { sites, counts, values, today: dayToText(today), removed }), problem ? 400 : 200);
   };

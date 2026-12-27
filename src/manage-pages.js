@@ -1,6 +1,6 @@
 import { MIN_PASSWORD_LENGTH } from "./auth.js";
 import { allGroups, KEEP_DAYS, LEAD_DAYS, MAX_FOLDER_NAME, MAX_SITES, METHODS } from "./config.js";
-import { HOME } from "./update.js";
+import { HOME, version } from "./update.js";
 import { DAY_MS } from "./store.js";
 import { html, raw } from "./html.js";
 import { FONT_CSS } from "./partials.js";
@@ -44,6 +44,7 @@ const CSS = html`<style>${raw(FONT_CSS)}
   .center { position: relative; min-width: 0; min-height: 0; } main { height: 100%; overflow: auto; padding: 32px clamp(20px, 3vw, 48px) 0; } .has-view main { padding-right: clamp(62px, 5vw, 80px); } main > * { max-width: 1320px; margin-inline: auto; } main::after { content: ""; display: block; height: 48px; }
   .handle { position: absolute; right: 0; top: 50%; translate: 0 -50%; writing-mode: vertical-rl; border-radius: 10px 0 0 10px; border-right: 0; padding: 18px 9px; z-index: 2; }
   .modules { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(330px, 100%), 1fr)); gap: 18px; } .modules > .wide { grid-column: 1 / -1; } .modules .card > h2:first-child { margin-top: 0; } .modules .field:last-child, .modules .card > p:last-child { margin-bottom: 0; }
+  .side-end .version { font-size: .92rem; opacity: .75; text-decoration: none; } .side-end .version:hover { opacity: 1; text-decoration: underline; }
   .side-end .update[hidden] { display: none; } .side-end .update { display: block; padding: 10px 14px; border-radius: 9px; background: #ffd63d; color: #1d1700; font-weight: 600; text-decoration: none; } .side-end .update:hover { background: #ffe06b; } ol { padding-left: 1.3em; margin: 6px 0 0; } ol li { margin-top: 5px; }
   .grip { margin-left: auto; border-color: transparent; background: none; cursor: grab; touch-action: none; } .grip svg { stroke-width: 2.6; } .folder-head .grip { margin: 0 -8px 0 -9px; }
   .dragging { opacity: .35; outline: 2px dashed var(--pick); outline-offset: 2px; border-radius: 12px; } .ghost { position: fixed; z-index: 40; margin: 0; pointer-events: none; box-shadow: 0 18px 44px #0005; rotate: 1.2deg; } .folder-head.ghost { background: var(--card); padding: 12px 18px; border-radius: 12px; }
@@ -144,7 +145,7 @@ function shell({ settings, account, activity, now, tab, title, message, toast = 
   return page(title, html`<div class="app has-view" data-tab="${tab}">
   <div class="side"><div class="who"><img src="${icon}" alt=""><span>${settings.title}</span></div>
     <nav aria-label="Manage">${TABS.map(([id, href, label]) => html`<a href="${href}"${id === tab ? html` aria-current="page"` : ""}>${label}${id === "requests" && html`<span id="live-count" data-live>${waiting > 0 && html`<span class="count" aria-label="${waiting} unread">${waiting}</span>`}</span>`}</a>`)}</nav>
-    <div class="side-end"><a class="update" id="update" href="/manage/update" hidden>Update available</a><a href="/" target="_blank">Open status page</a>
+    <div class="side-end"><a class="update" id="update" href="/manage/update" hidden>Update available</a><a href="/" target="_blank">Open status page</a><a class="version" href="/manage/update" data-tip="Check for updates">Version ${version}</a>
       <details class="me bell"><summary><span class="face">${BELL}</span><span class="who-am-i">Activity</span></summary>
         <div class="menu" id="live-activity" data-live>${activity.length === 0 ? html`<p class="soft" style="margin:8px 0">Nothing yet. Changes you make here are listed for you to look back on.</p>` : html`<ol>${activity.map((a) => html`<li>${a.what}<br><span class="soft">${now - a.at < 60_000 ? "Just now" : formatTime(a.at, settings.timezone)}${a.who && `, ${a.who}`}</span></li>`)}</ol>`}</div></details>
       <details class="me"><summary><span class="face">${account ? CLOUDFLARE : UPLIGHT}</span><span class="who-am-i">${account ?? "Account"}</span></summary>
@@ -469,7 +470,7 @@ export function requestSettingsPage(ctx, values) {
   </form></div>`);
 }
 
-export function updatePage(ctx, version, latest, isOld) {
+export function updatePage(ctx, latest, isOld) {
   return shell({ ...ctx, title: "Updates" }, html`<div class="narrow-list">
   <div class="head"><h1>${isOld ? "Update available" : latest ? "You're up to date" : "Updates"}</h1></div>
   <div class="card"><p>You have version <strong>${version}</strong>.${latest ? html` The newest is <strong>${latest}</strong>.` : " Uplight couldn't reach GitHub to check for a newer one. Try again in a few minutes."}</p>

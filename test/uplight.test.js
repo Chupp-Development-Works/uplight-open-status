@@ -351,3 +351,14 @@ test("a visitor's theme is read from the cookie, and only if it's allowed", () =
   assert.deepEqual(read("uplight=compact.dark", false), { theme: "", mode: "" });
   assert.equal(applyMode("@media (prefers-color-scheme: dark) {}", "light"), "@media (max-width: 0) {}");
 });
+
+test("a folder's daily bars add up everything inside it", () => {
+  const today = dayOf(NOW, "UTC");
+  const settings = { ...DEFAULTS, title: "T", sites: [site("a", { name: "A", folder: "Shop" }), site("b", { name: "B", folder: "Shop" })] };
+  const days = new Map([[today - 2, { a: [100, 0] }], [today - 1, { a: [100, 100], b: [100, 0] }], [today, { a: [100, 0], b: [100, 0] }]]);
+  const incidents = [{ id: 1, site_id: "a", reason: "Timed out", started_at: NOW - DAY_MS, ended_at: NOW - DAY_MS + 60_000 }];
+  const [shop] = buildView(settings, { checkedAt: NOW, sites: {}, days, incidents, updates: [], maintenance: [] }, NOW).folders;
+  assert.deepEqual(shop.days.slice(-4).map((d) => [d.status, d.ok]), [["none", 0], ["up", 100], ["down", 50], ["up", 100]]);
+  assert.ok(shop.days.at(-2).info.startsWith("A: "));
+  assert.deepEqual([shop.uptime, shop.period, shop.days.length], ["80%", "3 days", 90]);
+});

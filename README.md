@@ -8,20 +8,19 @@ It runs as a single Cloudflare Worker with a D1 database and fits in Cloudflare'
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/Chupp-Development-Works/uplight-open-status)
 
-![The Look tab, with the live view beside it](docs/manage.png)
+![A status page with its services in folders](docs/status.png)
 
 ## Contents
 
 - [What it does](#what-it-does)
-- [Install](#install)
-- [First steps](#first-steps)
+- [Install](#install): [which way to choose](#which-way-to-choose), [first steps](#first-steps)
 - [Set up sign-in](#set-up-sign-in)
-- [Manage your page](#manage-your-page)
+- [Manage your page](#manage-your-page): [sites](#sites), [folders](#folders), [removing data](#removing-data)
 - [What visitors see](#what-visitors-see)
 - [Themes](#themes)
 - [Branding and custom CSS](#branding-and-custom-css)
 - [Alerts](#alerts)
-- [Request form and email](#request-form)
+- [Request form](#request-form): [email](#send-requests-by-email), [automations](#send-requests-to-an-automation)
 - [Maintenance banner on your own websites](#maintenance-banner-on-your-own-websites)
 - [Set it up from a file instead](#set-it-up-from-a-file-instead)
 - [Make a theme](#make-a-theme)
@@ -37,22 +36,33 @@ It runs as a single Cloudflare Worker with a D1 database and fits in Cloudflare'
 - Checks up to 40 sites every minute, and marks one down after two failed checks in a row
 - Opens an incident when a site goes down and closes it when the site recovers
 - Shows current status, a response time chart for the last hour, 90 days of history and uptime
-- Gives you a private manager at `/manage` with a live view of the page as you edit
+- Groups services into folders, each with its own combined status and history
+- Gives you a private manager at `/manage`, with drag and drop, and a live view of the page as you edit
 - Includes seven themes, your own branding, a logo for each site, and custom CSS
+- Lets visitors pick their own theme, and light or dark
 - Shows a maintenance banner on your other websites, only on the ones affected
 - Sends you an alert on Discord, by email or through a webhook when a site goes down, and another when it's back
 - Takes requests from visitors, with spam protection, and forwards them by email or webhook
+- Tells you when there's a newer version
 
 ## Install
 
-You need a free [Cloudflare account](https://dash.cloudflare.com/sign-up).
+You need a free [Cloudflare account](https://dash.cloudflare.com/sign-up). You don't need access to this repository, because you run your own copy.
+
+### Which way to choose
+
+| | Best for | How you update later |
+| --- | --- | --- |
+| [From a fork](#from-a-fork) | Most people | Press **Sync fork** on GitHub |
+| [One click](#one-click) | Trying it out quickly | Run a few commands |
+| [From a terminal](#from-a-terminal) | Working on the code | Run a few commands |
 
 ### One click
 
 1. Select the **Deploy to Cloudflare** button at the top of this page.
 2. Connect your GitHub or GitLab account. Cloudflare puts your own copy of Uplight there.
 3. Enter a password of at least 12 characters for `ADMIN_PASSWORD`. Keep the other defaults.
-4. Select the deploy button and wait for the build to finish.
+4. Start the deploy and wait for the build to finish.
 5. Open the `workers.dev` address you're given, add `/manage`, and sign in with that password.
 
 Then follow the [first steps](#first-steps).
@@ -84,7 +94,7 @@ npx wrangler secret put ADMIN_PASSWORD
 
 Everything here is done at `/manage`, with no code.
 
-1. **Add your sites.** On the **Sites** tab, select **Add a site**. Enter a name and an address, and use **Test now** to check that it answers. The first results can take a few minutes to appear.
+1. **Add your sites.** On the **Sites** tab, select **Add a site**. Enter a name and an address, and use **Test now** to check that it answers. The first results can take a few minutes to appear. If you have several, [put them in folders](#folders).
 2. **Make it yours.** On the **Look** tab, set your name, logo and time zone, and pick a theme.
 3. **Use your own address.** [Add a domain](#use-your-own-domain), such as `status.example.com`.
 4. **Get alerts.** On the **Alerts** tab, [add a Discord webhook or your email](#alerts).
@@ -127,11 +137,15 @@ Never put the password in `wrangler.jsonc` or anywhere else in the repository.
 
 ## Manage your page
 
-Open `/manage` on your status page's address and sign in. **Live view** slides out from the side and shows the real page, in desktop or phone size.
+Open `/manage` on your status page's address and sign in.
+
+![The Sites tab, with a site being dragged into a folder](docs/manage.png)
+
+**Live view** slides out from the side and shows the real page, in desktop or phone size.
 
 | Tab | What you can do |
 | --- | --- |
-| Sites | Add, edit, reorder and remove sites. **Test now** checks an address before you save it. |
+| Sites | Add, edit and remove sites, and drag them into folders or a new order. |
 | Incidents | Post updates for visitors, correct the details, or remove a false alarm. |
 | Maintenance | Announce planned work. The sites you pick aren't checked during that time, so it doesn't count as downtime. |
 | Alerts | Choose where you're told about outages, and see what was sent. |
@@ -145,11 +159,35 @@ The bell shows the last 50 changes made in the manager, with who made them if yo
 
 Changes reach visitors within a minute. You don't need to deploy again.
 
+### Sites
+
+Select **Add a site**, or **Edit** on one you have.
+
+| Field | What it does |
+| --- | --- |
+| Name | What visitors see. |
+| Description | A short line under the name. Optional. |
+| Logo | Shown next to the name, and with its incidents. Optional. |
+| Address to check | The address Uplight tests every minute. Visitors don't see it. |
+| Public link | Turns the name into a link. Optional. |
+
+**Test now** checks the address without saving anything.
+
+To change the order, drag a site by its dots, or grab it anywhere with a mouse. On a phone, use the dots. On a keyboard, focus the dots and use the arrow keys. Escape cancels a drag. The new order saves when you let go.
+
 ### Folders
 
-On the **Sites** tab, select **New folder** and name it. Then drag sites into it. On the status page, each folder shows one status for everything inside it, such as "1 of 3 down". Visitors can close a folder, and it stays closed for them. They don't see empty folders.
+1. On the **Sites** tab, select **New folder** and give it a name.
+2. Drag sites into it. The folder lights up when a site is over it.
 
-You can drag sites and folders into any order. On a phone, drag by the dots. On a keyboard, focus the dots and use the arrow keys. Sites outside a folder come first. To take a site out of its folder, drag it to the top. Deleting a folder keeps its sites.
+To take a site out, drag it to the top, above the folders. Drag a folder by its dots to move it with everything inside. **Delete folder** keeps its sites.
+
+On the status page, each folder shows:
+
+- One status for everything inside it, such as "1 of 3 down"
+- One line of daily bars that adds up all of its services. Pointing at a day names the ones that had trouble.
+
+Visitors can close a folder and still see its status and bars. It stays closed for them. Sites outside a folder come first, and empty folders are hidden.
 
 ### Removing data
 
@@ -159,6 +197,7 @@ On the **Data** tab you can remove days of history for one site or all of them, 
 
 - The page updates itself every 30 seconds, without reloading.
 - Pointing at a day, or tapping it on a phone, shows the date, the uptime and what went wrong. Selecting it opens a page for that day, such as `/day/2026-12-26`. Selecting a service there shows only that one, at `/day/2026-12-26/website`. You can link to either.
+- **Settings**, at the bottom, lets them pick another theme, and light or dark. You can turn this off on the **Look** tab.
 - Links that leave the status page, such as a service's own website, have a small arrow beside them.
 - Times appear in the visitor's own time zone. Pointing at one shows it in yours.
 - The browser tab's icon turns amber or red during an outage. If you've added a logo, it gets a red dot instead.
@@ -365,7 +404,9 @@ Put every variable from [the list above](#branding-and-custom-css) in a `<style 
 
 **Each of `sites`:** `id`, `name`, `link`, `about`, `siteLogo` (its address, if there is one), `statusText`, `uptime`, `summary` (such as `99.9% uptime over 90 days`), `period` (such as `90 days`), `response`, `days`, `status` (`up`, `down`, `maintenance` or `pending`), and `isUp`, `isDown`, `isMaintenance`, `isPending`
 
-**Each of a site's `days`:** `date`, `label`, `ok` (percent up, for drawing the bar), `status` (`up`, `partial`, `down`, `removed` or `none`). A day is `down` at 5% downtime or more.
+**Each of `folders`:** `folder` (its name, empty for sites outside a folder), `sites`, `folderStatus`, `folderText`, `uptime`, `period` and `days`
+
+**Each of a site's or folder's `days`:** `date`, `label`, `ok` (percent up, for drawing the bar), `status` (`up`, `partial`, `down`, `removed` or `none`). A day is `down` at 5% downtime or more.
 
 **Each of `incidents`:** `site`, `reason`, `when`, `started`, `ended`, `duration`, `ongoing`, and `updates`, each with `time` and `message`
 
@@ -381,9 +422,9 @@ If you use Cloudflare login, protect `/manage` on the new address too.
 
 ## Update Uplight
 
-Copies don't update themselves. When there's a newer version, the manager shows an **Update** notice in its menu, with the steps. To check, it reads the version number from this repository on GitHub. It sends nothing about you or your sites.
+Copies don't update themselves. The manager's menu shows the version you have. When there's a newer one, a yellow **Update** button appears there, with the steps. Select the version number to check at any time. To check, it reads the version number from this repository on GitHub. It sends nothing about you or your sites.
 
-Your settings and history are in the database, so an update doesn't touch them. New tables and columns are added for you.
+Your settings and history are in the database, so an update doesn't touch them. New tables and columns are added for you. To keep a copy first, use **Download everything** on the **Data** tab.
 
 - **From a fork:** open your copy on GitHub, select **Sync fork**, then **Update branch**. Cloudflare then deploys it.
 - **From the one-click button or a terminal:** your copy isn't a fork, so it has no **Sync fork** button. In a copy of your repository, run the commands below. The first is only needed once.
@@ -399,8 +440,6 @@ If you installed from a terminal without Cloudflare's builds, finish with `npm r
 
 To hear about changes by email, select **Watch** at the top of this page on GitHub.
 
-To keep a copy of your data first, use **Download everything** on the **Data** tab.
-
 ## Troubleshooting
 
 | Problem | What to do |
@@ -413,7 +452,9 @@ To keep a copy of your data first, use **Download everything** on the **Data** t
 | `/manage` says "Sign-in blocked" | `ACCESS_AUD` is set, but Access isn't protecting the address you opened, or the tag is from another application. Compare both with the application in Zero Trust. |
 | A request says "Not forwarded" | The reason is shown beside it. For email, check that the To address is verified, and that the From address is on a domain with Cloudflare email turned on. See [Send requests by email](#send-requests-by-email). |
 | The test email says it was sent but never arrives | Check your spam folder, then the activity log under Email Routing in the Cloudflare dashboard. |
-| Visitors have to sign in to see the status page | The Access application covers the whole address. Set its path to `manage`. |
+| Visitors have to sign in, or only the home page opens for them | The Access application covers more than the manager. Set its path to `manage`, and remove its other addresses. |
+| Nothing deploys after moving or renaming the repository | In the Worker's settings, under **Build**, disconnect the old repository and connect the new one. |
+| There's no **Sync fork** button | Your copy came from the one-click button. Follow the [other steps](#update-uplight). |
 | Edits to `uplight.config.js` do nothing | Something was saved at `/manage`, which now holds the settings. Make the change there. |
 | A working site shows as down | Its firewall may block automated requests. Allow the user agent `Uplight`, or list the status code it returns in `expect`. |
 

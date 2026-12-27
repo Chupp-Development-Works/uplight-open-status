@@ -93,18 +93,16 @@ export const buildBrand = (settings) => ({
   requestsOpen: settings.requests.open,
 });
 
-// Folders for the page, each with one status for everything inside.
-const buildFolders = (sites) =>
-  groupSites(sites).map((group) => {
-    const count = (status) => group.sites.filter((s) => s.status === status).length;
-    const down = count("down");
-    const [folderStatus, folderText] =
-      down ? ["down", down === group.sites.length ? "Down" : `${down} of ${group.sites.length} down`]
-      : count("maintenance") ? ["maintenance", "Maintenance"]
-      : count("up") ? ["up", "Up"]
-      : ["pending", "Checking"];
-    return { ...group, folderStatus, folderText };
-  });
+function describeFolder(sites) {
+  const count = (status) => sites.filter((s) => s.status === status).length;
+  const down = count("down");
+  const [folderStatus, folderText] =
+    down ? ["down", down === sites.length ? "Down" : `${down} of ${sites.length} down`]
+    : count("maintenance") ? ["maintenance", "Maintenance"]
+    : count("up") ? ["up", "Up"]
+    : ["pending", "Checking"];
+  return { folderStatus, folderText };
+}
 
 const siteLogo = (site) => (site?.logo ? `/brand/logo/${site.id}?v=${site.logo}` : "");
 
@@ -141,6 +139,40 @@ function describeIncident(i, names, updates, settings, now) {
 const visibleIncidents = (data, names, now) =>
   data.incidents.filter((i) => names.has(i.site_id) && (i.ended_at ?? now) > now - HISTORY_DAYS * DAY_MS);
 
+// The daily bars, and the uptime they add up to.
+function buildHistory(calendar, countsOf, infoOf) {
+  let total = 0;
+  let down = 0;
+  let removed = 0;
+  const days = calendar.map((entry) => {
+    const counts = countsOf(entry);
+    total += counts?.[0] ?? 0;
+    down += counts?.[1] ?? 0;
+    if (counts?.[2]) removed++;
+    const described = describeDay(counts, entry.date);
+    return {
+      ...described,
+      date: entry.date,
+      text: entry.text,
+      cut: described.ok > 0 && described.ok < 100,
+      href: described.status === "none" ? "" : `/day/${entry.text}`,
+      info: infoOf(entry),
+      last: entry === calendar.at(-1),
+    };
+  });
+  // Something new shouldn't claim 90 days of uptime on its first day.
+  const first = days.findIndex((d) => d.status !== "none");
+  const covered = first < 0 ? HISTORY_DAYS : HISTORY_DAYS - first;
+  const period = covered === 1 ? "1 day" : `${covered} days`;
+  return {
+    uptime: total ? percent(total, down) : "No data",
+    summary: total ? `${percent(total, down)} uptime over ${period}` : "No uptime data yet",
+    period,
+    days,
+    removedNote: removed ? `Data removed from ${removed === 1 ? "1 day" : `${removed} days`}` : "",
+  };
+}
+
 export function buildSites(settings, data, now) {
   const today = dayOf(now, settings.timezone);
   const calendar = Array.from({ length: HISTORY_DAYS }, (_, i) => {
@@ -159,31 +191,9 @@ export function buildSites(settings, data, now) {
     }
   }
 
-  return settings.sites.map((site) => {
+  const sites = settings.sites.map((site) => {
     const state = data.sites[site.id];
     const status = state?.status ?? "pending";
-    let total = 0;
-    let down = 0;
-    let removed = 0;
-    const days = calendar.map(({ day, date, text, record }) => {
-      const counts = record?.[site.id];
-      total += counts?.[0] ?? 0;
-      down += counts?.[1] ?? 0;
-      if (counts?.[2]) removed++;
-      const described = describeDay(counts, date);
-      return {
-        ...described,
-        date,
-        text,
-        cut: described.ok > 0 && described.ok < 100,
-        href: described.status === "none" ? "" : `/day/${text}`,
-        info: happened.get(`${site.id} ${day}`)?.join("; ") ?? "",
-        last: day === today,
-      };
-    });
-    // A new site shouldn't claim 90 days of uptime on its first day.
-    const first = days.findIndex((d) => d.status !== "none");
-    const covered = first < 0 ? HISTORY_DAYS : HISTORY_DAYS - first;
     return {
       id: site.id,
       name: site.name,
@@ -194,20 +204,32 @@ export function buildSites(settings, data, now) {
       status,
       statusText: SITE_TEXT[status],
       ...flags(status, ["up", "down", "maintenance", "pending"]),
-      uptime: total ? percent(total, down) : "No data",
-      summary: total ? `${percent(total, down)} uptime over ${covered === 1 ? "1 day" : `${covered} days`}` : "No uptime data yet",
-      period: covered === 1 ? "1 day" : `${covered} days`,
+      ...buildHistory(calendar, ({ record }) => record?.[site.id], ({ day }) => happened.get(`${site.id} ${day}`)?.join("; ") ?? ""),
       response: status === "up" && state.ms !== null ? `${state.ms} ms` : "",
-      days,
-      removedNote: removed ? `Data removed from ${removed === 1 ? "1 day" : `${removed} days`}` : "",
       chart: buildChart(state?.recent) ?? false,
     };
   });
+
+  // Each folder has one status and one history, with every check inside it added up.
+  const folders = groupSites(sites).map((group) => ({
+    ...group,
+    ...describeFolder(group.sites),
+    ...buildHistory(
+      calendar,
+      ({ record }) => {
+        const all = group.sites.map((s) => record?.[s.id]).filter(Boolean);
+        return all.length ? [0, 1, 2].map((i) => all.reduce((sum, counts) => sum + (counts[i] ?? 0), 0)) : undefined;
+      },
+      ({ day }) => group.sites.flatMap((s) => (happened.get(`${s.id} ${day}`) ?? []).map((text) => `${s.name}: ${text}`)).join("; "),
+    ),
+    historyDays: HISTORY_DAYS,
+  }));
+  return { sites, folders };
 }
 
 // The extra detail when a day page is about one site.
 function describeServiceDay(settings, data, now, siteId, day) {
-  const site = buildSites(settings, data, now).find((s) => s.id === siteId);
+  const site = buildSites(settings, data, now).sites.find((s) => s.id === siteId);
   const [total, down, removed] = data.days.get(day)?.[siteId] ?? [0, 0];
   const text = dayToText(day);
   return {
@@ -284,7 +306,7 @@ export function buildFeed(settings, data, now, url) {
 
 export function buildView(settings, data, now) {
   const time = (ms) => formatTime(ms, settings.timezone);
-  const sites = buildSites(settings, data, now);
+  const { sites, folders } = buildSites(settings, data, now);
   const names = new Map(settings.sites.map((s) => [s.id, s.name]));
   const incidents = visibleIncidents(data, names, now)
     .slice(0, INCIDENTS_SHOWN)
@@ -314,7 +336,7 @@ export function buildView(settings, data, now) {
     updated: data.checkedAt ? time(data.checkedAt) : "",
     historyDays: HISTORY_DAYS,
     sites,
-    folders: buildFolders(sites),
+    folders,
     incidents,
     maintenance,
   };
