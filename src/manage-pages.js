@@ -30,24 +30,24 @@ const CSS = html`<style>${raw(FONT_CSS)}
   @media (prefers-color-scheme: dark) { :root { color-scheme: dark; --bg: #0e131b; --card: #171e29; --well: #0f151e; --side: #090d13; --ink: #eef2f8; --soft: #99a5ba; --line: #28324380; --field: #45526a; --accent: #eef2f8; --on: #0e131b; --pick: #8fb4ff; --good: #52cf9b; --warn: #eab04a; --bad: #ff8585; } }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--ink); font: 1rem/1.5 var(--font); font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; }
-  .app { height: 100vh; height: 100dvh; display: grid; grid-template-columns: 236px minmax(0, 1fr) 0px; transition: grid-template-columns .28s ease; overflow: hidden; }
-  .app.open { grid-template-columns: 236px minmax(0, 1fr) minmax(380px, 44vw); } @media (prefers-reduced-motion: reduce) { .app { transition: none; } }
+  .app { height: 100vh; height: 100dvh; display: grid; grid-template-columns: 260px minmax(0, 1fr) 0px; transition: grid-template-columns .28s ease; overflow: hidden; }
+  .app.open { grid-template-columns: 260px minmax(0, 1fr) minmax(380px, 44vw); } @media (prefers-reduced-motion: reduce) { .app { transition: none; } }
   @supports not selector(::-webkit-scrollbar) { * { scrollbar-width: thin; scrollbar-color: var(--field) transparent; } } ::-webkit-scrollbar { width: 14px; height: 14px; } ::-webkit-scrollbar-thumb { background: var(--field); border: 4px solid transparent; border-radius: 99px; background-clip: padding-box; } ::-webkit-scrollbar-thumb:hover { background-color: var(--soft); } ::-webkit-scrollbar-corner { background: none; }
   .tip { position: fixed; z-index: 20; max-width: 300px; padding: 9px 13px; border-radius: 9px; background: var(--ink); color: var(--bg); font-size: .95rem; line-height: 1.4; pointer-events: none; white-space: pre-line; }
   .side { background: var(--side); color: #c3cddd; padding: 24px 14px 20px; display: flex; flex-direction: column; gap: 28px; position: relative; z-index: 5; min-height: 0; }
   .who { display: flex; align-items: center; gap: 12px; padding: 0 10px; color: #fff; font-weight: 600; line-height: 1.25; } .who img { width: 34px; height: 34px; object-fit: contain; flex: none; } .who span { min-width: 0; overflow-wrap: break-word; }
   nav { display: flex; flex-direction: column; gap: 3px; }
-  nav a { padding: 10px 12px; border-radius: 8px; color: inherit; text-decoration: none; display: flex; justify-content: space-between; gap: 8px; } nav a:hover { color: #fff; background: #ffffff0d; }
+  nav a { padding: 10px 12px; border-radius: 8px; color: inherit; text-decoration: none; display: flex; align-items: center; gap: 12px; } nav svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; } nav a > span { margin-left: auto; display: flex; } nav a > span:empty { display: none; } nav a:hover { color: #fff; background: #ffffff0d; }
   nav a[aria-current] { background: #ffffff1a; color: #fff; font-weight: 600; } .count { background: #52cf9b; color: #08110d; border-radius: 99px; padding: 0 8px; font-size: .875rem; line-height: 1.5; font-weight: 600; align-self: center; }
-  .side-end { margin-top: auto; display: grid; gap: 4px; } .side-end > a { color: #fff; padding: 0 12px 10px; text-decoration-color: #ffffff66; }
+  .side-end { margin-top: auto; display: grid; gap: 4px; }
   .me { margin: 0; position: relative; min-width: 0; } .me summary { list-style: none; display: flex; align-items: center; gap: 11px; padding: 8px 10px; border-radius: 8px; margin: 0; color: #fff; font-weight: 500; } .me summary::-webkit-details-marker { display: none; } .me summary:hover, .me[open] summary { background: #ffffff14; }
   .face { width: 34px; height: 34px; border-radius: 50%; background: #52cf9b; color: #08110d; display: grid; place-items: center; font-weight: 700; flex: none; } .face svg { width: 22px; height: 22px; fill: currentColor; } .face img { width: 100%; height: 100%; border-radius: 50%; } .face:has(.cf) { background: #fff; } .face .cf { width: 25px; height: auto; border-radius: 0; }
   .me .who-am-i { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .menu { position: absolute; bottom: calc(100% + 8px); left: 0; width: max-content; min-width: 100%; max-width: min(340px, 80vw); background: var(--card); color: var(--ink); border-radius: 10px; padding: 16px; z-index: 5; box-shadow: 0 12px 40px #0006; } .menu p { overflow-wrap: anywhere; }
+  .menu { position: absolute; bottom: calc(100% + 8px); left: 0; right: 0; min-width: 232px; background: #2b3547; color: #fff; border-radius: 10px; padding: 14px 8px 12px; z-index: 5; box-shadow: 0 12px 40px #0006; } .menu p { margin: 0; padding: 0 10px; overflow-wrap: anywhere; } .menu .soft { color: #b9c4d6; font-size: .95rem; }
+  .menu :is(a, button) { display: block; width: 100%; padding: 9px 10px; border: 0; border-radius: 7px; background: none; color: #fff; font: inherit; font-weight: 500; text-align: left; text-decoration: none; } .menu :is(a, button):hover { background: #ffffff17; } .menu .name { font-size: .97rem; } .menu p + :is(a, button) { margin-top: 7px; } .menu .version { border-top: 1px solid #ffffff24; margin: 8px 0 0; padding-top: 11px; }
   .center { position: relative; min-width: 0; min-height: 0; } main { height: 100%; overflow: auto; padding: 32px clamp(20px, 3vw, 48px) 0; } .has-view main { padding-right: clamp(62px, 5vw, 80px); } main > * { max-width: 1320px; margin-inline: auto; } main::after { content: ""; display: block; height: 48px; }
   .handle { position: absolute; right: 0; top: 50%; translate: 0 -50%; writing-mode: vertical-rl; border-radius: 10px 0 0 10px; border-right: 0; padding: 18px 9px; z-index: 2; }
   .modules { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(330px, 100%), 1fr)); gap: 18px; } .modules > .wide { grid-column: 1 / -1; } .modules .card > h2:first-child { margin-top: 0; } .modules .field:last-child, .modules .card > p:last-child { margin-bottom: 0; }
-  .side-end .version { font-size: .92rem; opacity: .75; text-decoration: none; } .side-end .version:hover { opacity: 1; text-decoration: underline; }
   .side-end .update[hidden] { display: none; } .side-end .update { display: block; padding: 10px 14px; border-radius: 9px; background: #ffd63d; color: #1d1700; font-weight: 600; text-decoration: none; } .side-end .update:hover { background: #ffe06b; } ol { padding-left: 1.3em; margin: 6px 0 0; } ol li { margin-top: 5px; }
   .grip { margin-left: auto; border-color: transparent; background: none; cursor: grab; touch-action: none; } .grip svg { stroke-width: 2.6; } .folder-head .grip { margin: 0 -8px 0 -9px; }
   .dragging { opacity: .35; outline: 2px dashed var(--pick); outline-offset: 2px; border-radius: 12px; } .ghost { position: fixed; z-index: 40; margin: 0; pointer-events: none; box-shadow: 0 18px 44px #0005; rotate: 1.2deg; } .folder-head.ghost { background: var(--card); padding: 12px 18px; border-radius: 12px; }
@@ -68,7 +68,9 @@ const CSS = html`<style>${raw(FONT_CSS)}
   .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; } .cal-grid span { color: var(--soft); font-size: .875rem; padding: 4px 0; } .cal-grid button { border: 0; background: none; padding: 0; height: 36px; font-weight: 500; border-radius: 8px; } .cal-grid button:hover { background: var(--well); } .cal-grid .today { box-shadow: inset 0 0 0 1.5px var(--field); } .cal-grid [aria-pressed=true] { background: var(--accent); color: var(--on); } .cal-grid .other { color: var(--soft); }
   .cal-time { display: flex; align-items: center; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); } .cal-time span { margin-right: auto; font-weight: 600; } .cal-time select { width: auto; padding: 6px 8px; } .cal-time button { padding: 7px 13px; }
   .toast { position: fixed; bottom: 22px; right: 22px; z-index: 30; max-width: min(380px, calc(100vw - 44px)); margin: 0; padding: 14px 20px; border-radius: 11px; background: var(--ink); color: var(--bg); font-weight: 500; box-shadow: 0 12px 40px #0005; display: flex; align-items: center; gap: 12px; animation: toast .25s ease-out; transition: opacity .3s, translate .3s; } .toast::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: #35b985; flex: none; } .toast.gone { opacity: 0; translate: 0 10px; } @keyframes toast { from { opacity: 0; translate: 0 14px; } } @media (prefers-reduced-motion: reduce) { .toast { animation: none; transition: none; } }
-  .bell .face { background: #ffffff1c; color: #fff; } .bell .face svg { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; } .side-end .bell .menu { width: 340px; max-width: 86vw; max-height: 60vh; overflow: auto; padding: 8px 18px; } .bell ol { list-style: none; margin: 0; padding: 0; } .bell li { padding: 11px 0; overflow-wrap: anywhere; line-height: 1.4; } .bell li + li { border-top: 1px solid var(--line); } .bell li .soft { font-size: .92rem; }
+  .window { width: min(640px, calc(100vw - 32px)); max-height: min(760px, calc(100dvh - 32px)); padding: 28px 30px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); color: var(--ink); overflow: auto; box-shadow: 0 24px 80px #0007; } .window::backdrop { background: #05080dad; } .window h2 { margin: 0 0 18px; } .window .foot { display: flex; justify-content: flex-end; margin-top: 22px; }
+  .window ol { list-style: none; margin: 0; padding: 0; } .window li { padding: 12px 0; margin: 0; overflow-wrap: anywhere; line-height: 1.4; } .window li + li { border-top: 1px solid var(--line); } .window li .soft { font-size: .95rem; }
+  .way { border: 1px solid var(--field); border-radius: 10px; padding: 16px 18px; margin-top: 16px; } .way-head { display: flex; align-items: center; gap: 12px; } .way-head .face { box-shadow: 0 0 0 1px var(--line); } .way-head .state { margin-left: auto; } .way > p { margin: 12px 0 0; } .way .snippet { margin-top: 8px; }
   .areas { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 18px; background: var(--line); padding: 4px; border-radius: 11px; width: fit-content; } .areas a { padding: 7px 16px; border-radius: 8px; text-decoration: none; color: var(--soft); font-weight: 600; } .areas a[aria-current] { background: var(--card); color: var(--ink); }
   .mail { max-width: 1100px; } .filters { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; margin-bottom: 18px; } .filters [type=search] { flex: 1 1 280px; width: auto; background: var(--card); } .filters select { width: auto; max-width: 240px; background: var(--card); } .filters .choice { align-items: center; } .filters .choice input { top: 0; }
   .card.inbox { list-style: none; margin: 0; padding: 0; overflow: hidden; } .inbox li + li { border-top: 1px solid var(--line); } .inbox a { display: grid; grid-template-columns: 210px minmax(0, 1fr) auto auto; align-items: baseline; gap: 18px; padding: 14px 24px 14px 38px; text-decoration: none; position: relative; } .inbox a:hover { background: var(--well); } .inbox a:focus-visible { outline-offset: -3px; }
@@ -85,7 +87,7 @@ const CSS = html`<style>${raw(FONT_CSS)}
   .stage { flex: 1; overflow: hidden; position: relative; border-radius: 12px; border: 1px solid var(--line); background: var(--card); } .stage iframe { position: absolute; top: 0; left: 50%; border: 0; transform-origin: 0 0; }
   .seg { display: flex; background: var(--line); border-radius: 9px; padding: 3px; } .seg button { border: 0; background: none; border-radius: 7px; color: var(--soft); padding: 4px 13px; }
   .seg button[aria-pressed=true] { background: var(--card); color: var(--ink); }
-  @media (max-width: 1000px) { .app, .app.open { height: auto; min-height: 100vh; display: block; overflow: visible; } .side { gap: 14px; padding: 16px 14px; overflow: visible; } nav { flex-direction: row; flex-wrap: wrap; } nav a { padding: 7px 11px; } .side-end { margin: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; } .menu { bottom: auto; top: calc(100% + 8px); left: auto; right: 0; } .me summary { max-width: 60vw; }
+  @media (max-width: 1000px) { .app, .app.open { height: auto; min-height: 100vh; display: block; overflow: visible; } .side { gap: 14px; padding: 16px 14px; overflow: visible; } nav { flex-direction: row; flex-wrap: wrap; } nav a { padding: 7px 11px; } .side-end { margin: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; } .me { margin-left: auto; } .menu { bottom: auto; top: calc(100% + 8px); left: auto; } .me summary { max-width: 60vw; }
     main, .has-view main { height: auto; overflow: visible; padding-right: clamp(20px, 3vw, 48px); } .handle { position: fixed; z-index: 3; top: auto; right: 16px; bottom: 16px; translate: none; writing-mode: horizontal-tb; border-right: 1px solid var(--field); border-radius: 99px; padding: 9px 18px; } main::after { height: 88px; } .view { position: fixed; inset: 0 0 0 auto; width: min(94vw, 620px); background: var(--bg); padding: 16px; translate: 100% 0; transition: translate .28s ease, visibility .28s; z-index: 4; } .view > * { min-width: 0; } .open .view { translate: 0 0; box-shadow: 0 0 60px #0007; } }
   h1 { font-size: 1.9rem; line-height: 1.15; letter-spacing: -.025em; font-weight: 600; margin: 0; } h2 { font-size: 1.25rem; font-weight: 600; letter-spacing: -.01em; margin: 40px 0 14px; } p { margin: 0 0 12px; }
   a { color: inherit; text-underline-offset: .22em; text-decoration-color: var(--field); } a:hover { text-decoration-color: currentColor; } .soft { color: var(--soft); }
@@ -131,7 +133,15 @@ const page = (title, body, icon = "/favicon.ico") => html`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex"><link rel="icon" href="${icon}"><title>${title}: Uplight</title>${CSS}</head><body>${body}</body></html>`;
 
-const TABS = [["sites", "/manage", "Sites"], ["incidents", "/manage/incidents", "Incidents"], ["maintenance", "/manage/maintenance", "Maintenance"], ["alerts", "/manage/alerts", "Alerts"], ["requests", "/manage/requests", "Requests"], ["data", "/manage/data", "Data"], ["look", "/manage/look", "Look"]];
+const TABS = [
+  ["sites", "/manage", "Sites", "M2.500 2.500h4v4h-4zM9.500 2.500h4v4h-4zM2.500 9.500h4v4h-4zM9.500 9.500h4v4h-4z"],
+  ["incidents", "/manage/incidents", "Incidents", "M8 2.300 1.800 13h12.400zM8 6.500v3M8 11.200v0"],
+  ["maintenance", "/manage/maintenance", "Maintenance", "M13.500 4.700l-2.200 2.200-2.200-2.200 2.200-2.200a3.800 3.800 0 0 0-4.700 4.700l-4.100 4.100a1.550 1.550 0 0 0 2.200 2.200l4.100-4.100a3.800 3.800 0 0 0 4.700-4.700z"],
+  ["alerts", "/manage/alerts", "Alerts", "M8 2a4 4 0 0 0-4 4c0 3.500-1.500 5-1.500 5h11S12 9.500 12 6a4 4 0 0 0-4-4zM6.500 13.500a1.600 1.600 0 0 0 3 0"],
+  ["requests", "/manage/requests", "Requests", "M2 9.500h3.500l1 1.800h3l1-1.800H14M2 9.500v3.200c0 .400.400.800.800.800h10.400c.400 0 .800-.400.800-.800V9.500L12 3H4z"],
+  ["data", "/manage/data", "Data", "M13 4c0 1.100-2.200 2-5 2S3 5.100 3 4s2.200-2 5-2 5 .900 5 2zM3 4v8c0 1.100 2.200 2 5 2s5-.900 5-2V4M3 8c0 1.100 2.200 2 5 2s5-.900 5-2"],
+  ["look", "/manage/look", "Look", "M8 2a6 6 0 0 0 0 12c1.200 0 1.500-.900 1.100-1.700-.500-1 .100-2 1.200-2H12a2 2 0 0 0 2-2C14 4.800 11.300 2 8 2zM5 8v0M6.500 5v0M10 5v0"],
+];
 
 const problemNote = (problem) => problem && html`<p class="note bad" role="alert">${problem}</p>`;
 
@@ -144,25 +154,46 @@ const iconFor = (settings) => (settings.logo ? `/manage/logo?v=${settings.logo}`
 const CLOUDFLARE = html`<img class="cf" src="/manage/cloudflare.png" alt="">`;
 const UPLIGHT = html`<img src="data:image/svg+xml,${encodeURIComponent(uplightIcon("up"))}" alt="">`;
 
-const BELL = html`<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2a4 4 0 0 0-4 4c0 3.500-1.500 5-1.500 5h11S12 9.500 12 6a4 4 0 0 0-4-4zM6.500 13.500a1.600 1.600 0 0 0 3 0"/></svg>`;
+// Sign-in is set with secrets on the Worker. Showing it here without a way to
+// change it means a mistake, or someone else who can sign in, can't lock you out.
+const signInWindow = (ctx) => {
+  const { audience } = ctx;
+  const way = (icon, name, isOn, body) => html`<div class="way"><div class="way-head"><span class="face">${icon}</span><span class="name">${name}</span><span class="state ${isOn ? "up" : "pending"}">${isOn ? "On" : "Off"}</span></div>${body}</div>`;
+  return html`<dialog class="window" id="sign-in" aria-labelledby="sign-in-title"><h2 id="sign-in-title">Sign-in settings</h2>
+  <p class="soft">These are set in the Cloudflare dashboard, so nobody can lock you out from here.</p>
+  <p class="name" style="margin:18px 0 6px">The address people open</p><div class="snippet"><code>${ctx.origin}/manage</code></div>
+  ${way(CLOUDFLARE, "Cloudflare", audience, audience
+    ? html`<p>Uplight only accepts people who come through this Access application. Its AUD tag:</p><div class="snippet"><code>${audience}</code></div>
+      <p>To choose who gets in, or let them use Google, GitHub or a code sent by email, open <strong>Zero Trust</strong>, then <strong>Access controls</strong>, and edit the application.</p>`
+    : html`<p>Protect the path <code>manage</code> with Cloudflare Access, then add the application's AUD tag to this Worker as a secret named <code>ACCESS_AUD</code>. People can then sign in with Google, GitHub or a code sent by email. <a href="${HOME}#set-up-sign-in" target="_blank" rel="noopener">See the steps</a></p>`)}
+  ${way(UPLIGHT, "Password", !audience, audience
+    ? html`<p>Always off while Cloudflare is on, so there's only one way in.</p>`
+    : html`<p>To change it, edit the secret named <code>ADMIN_PASSWORD</code> in this Worker's settings. That signs everyone out.</p>`)}
+  <form method="dialog" class="foot"><button>Close</button></form></dialog>`;
+};
 
-function shell({ settings, account, activity, now, tab, title, message, toast = MESSAGES[message], problem, waiting }, body) {
+const activityWindow = ({ activity, now, settings }) => html`<dialog class="window" id="activity" aria-labelledby="activity-title"><h2 id="activity-title">Activity</h2>
+  <div id="live-activity" data-live>${activity.length === 0 ? html`<p class="soft">Nothing yet. Changes you make here are listed for you to look back on.</p>` : html`<ol>${activity.map((a) => html`<li>${a.what}<br><span class="soft">${now - a.at < 60_000 ? "Just now" : formatTime(a.at, settings.timezone)}${a.who && `, ${a.who}`}</span></li>`)}</ol>`}</div>
+  <form method="dialog" class="foot"><button>Close</button></form></dialog>`;
+
+function shell(ctx, body) {
+  const { settings, account, tab, title, message, toast = MESSAGES[message], problem, waiting } = ctx;
   const icon = iconFor(settings);
   return page(title, html`<div class="app has-view" data-tab="${tab}">
   <div class="side"><div class="who"><img src="${icon}" alt=""><span>${settings.title}</span></div>
-    <nav aria-label="Manage">${TABS.map(([id, href, label]) => html`<a href="${href}"${id === tab ? html` aria-current="page"` : ""}>${label}${id === "requests" && html`<span id="live-count" data-live>${waiting > 0 && html`<span class="count" aria-label="${waiting} unread">${waiting}</span>`}</span>`}</a>`)}</nav>
-    <div class="side-end"><a class="update" id="update" href="/manage/update" hidden>Update available</a><a href="/" target="_blank">Open status page</a><a class="version" href="/manage/update" data-tip="Check for updates">Version ${version}</a>
-      <details class="me bell"><summary><span class="face">${BELL}</span><span class="who-am-i">Activity</span></summary>
-        <div class="menu" id="live-activity" data-live>${activity.length === 0 ? html`<p class="soft" style="margin:8px 0">Nothing yet. Changes you make here are listed for you to look back on.</p>` : html`<ol>${activity.map((a) => html`<li>${a.what}<br><span class="soft">${now - a.at < 60_000 ? "Just now" : formatTime(a.at, settings.timezone)}${a.who && `, ${a.who}`}</span></li>`)}</ol>`}</div></details>
+    <nav aria-label="Manage">${TABS.map(([id, href, label, icon]) => html`<a href="${href}"${id === tab ? html` aria-current="page"` : ""}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="${icon}"/></svg>${label}${id === "requests" && html`<span id="live-count" data-live>${waiting > 0 && html`<span class="count" aria-label="${waiting} unread">${waiting}</span>`}</span>`}</a>`)}</nav>
+    <div class="side-end"><a class="update" id="update" href="/manage/update" hidden>Update available</a>
       <details class="me"><summary><span class="face">${account ? CLOUDFLARE : UPLIGHT}</span><span class="who-am-i">${account ?? "Account"}</span></summary>
-        <div class="menu"><p class="soft" style="margin-bottom:2px">Signed in with ${account ? "Cloudflare" : "the password"}</p>${account && html`<p class="name">${account}</p>`}
-          ${account ? html`<a class="button" href="/cdn-cgi/access/logout">Sign out</a>` : html`<form method="post" action="/manage/logout" style="margin-top:12px"><button>Sign out</button></form>`}</div></details></div></div>
+        <div class="menu"><p class="soft">Signed in with ${account ? "Cloudflare" : "the password"}</p>${account && html`<p class="name">${account}</p>`}
+          <a href="/" target="_blank">Open status page</a><button type="button" data-window="activity">Activity</button><button type="button" data-window="sign-in">Sign-in settings</button><a href="/manage/update">Check for updates</a>
+          ${account ? html`<a href="/cdn-cgi/access/logout">Sign out</a>` : html`<form method="post" action="/manage/logout"><button>Sign out</button></form>`}
+          <p class="soft version">Version ${version}</p></div></details></div></div>
   <div class="center"><main>${problemNote(problem)}${body}</main>
     <button type="button" class="handle" id="toggle-view" aria-expanded="false" aria-controls="live">Live view</button></div>
   <section class="view" id="live" aria-label="Live view"><div class="view-bar"><span><span class="name">Live view</span> <span class="soft" id="view-note" role="status"></span></span>
     <div class="actions"><div class="seg"><button type="button" data-width="1280" aria-pressed="true">Desktop</button><button type="button" data-width="390" aria-pressed="false">Phone</button></div><button type="button" class="small" id="close-view">Close</button></div></div>
     <div class="stage"><iframe id="view" title="Status page preview" sandbox="allow-same-origin"></iframe></div></section>
-  </div>${toast && html`<p class="toast" role="status">${toast}</p>`}<script src="/manage/app.js"></script>`, icon);
+  </div>${activityWindow(ctx)}${signInWindow(ctx)}${toast && html`<p class="toast" role="status">${toast}</p>`}<script src="/manage/app.js"></script>`, icon);
 }
 
 const removeBox = (summary, warning, action) => html`<details class="remove"><summary>${summary}</summary>

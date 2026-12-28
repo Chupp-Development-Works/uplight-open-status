@@ -116,7 +116,7 @@ export async function handleManage(request, env, { access, defaults, themes, ren
   ]);
   const { waiting } = open.results[0];
   const account = useAccess ? await accessEmail(access) : null;
-  const ctx = { origin: url.origin, waiting, activity: recent.results, now, settings, account, message: url.searchParams.get("message") };
+  const ctx = { origin: url.origin, waiting, activity: recent.results, now, settings, account, audience: useAccess ? env.ACCESS_AUD.trim() : "", message: url.searchParams.get("message") };
   const log = (what) => logActivity(db, now, account ?? "", what);
   const route = { log, db, now, isPost, form, settings, ctx, id, action, subId, subAction, themes };
   const save = async (changes) => {

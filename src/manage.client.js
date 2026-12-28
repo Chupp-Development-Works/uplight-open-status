@@ -67,6 +67,24 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") for (const menu of menus) menu.open = false;
 });
 
+// The windows that the account menu opens.
+for (const button of document.querySelectorAll("[data-window]")) {
+  const panel = document.getElementById(button.dataset.window);
+  const menu = button.closest(".me");
+  button.addEventListener("click", () => {
+    menu.open = false;
+    panel.showModal();
+  });
+  // A click on the backdrop lands on the dialog itself.
+  panel.addEventListener("mousedown", (event) => {
+    const box = panel.getBoundingClientRect();
+    const isInside = event.clientX >= box.left && event.clientX <= box.right && event.clientY >= box.top && event.clientY <= box.bottom;
+    if (event.target === panel && !isInside) panel.close();
+  });
+  // The button it came from is hidden again by now.
+  panel.addEventListener("close", () => menu.querySelector("summary").focus());
+}
+
 const bannerSite = document.getElementById("banner-site");
 if (bannerSite) {
   const code = document.getElementById("banner-code");

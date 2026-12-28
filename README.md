@@ -160,7 +160,13 @@ Open `/manage` on your status page's address and sign in.
 
 The manager keeps itself current. It checks for news every 5 seconds while its tab is in view, and never touches a form you're filling in.
 
-The bell shows the last 50 changes made in the manager, with who made them if you use Cloudflare login.
+Select your account at the bottom of the side panel for the rest:
+
+- **Open status page** shows what visitors see.
+- **Activity** lists the last 50 changes made in the manager, with who made them if you use Cloudflare login.
+- **Sign-in settings** shows how people sign in, and where to change it.
+- **Check for updates** compares your version with the newest one.
+- **Sign out.**
 
 Changes reach visitors within a minute. You don't need to deploy again.
 
@@ -481,7 +487,7 @@ If you use Cloudflare login, protect `/manage` on the new address too.
 
 ## Update Uplight
 
-Copies don't update themselves. The manager's menu shows the version you have. When there's a newer one, a yellow **Update** button appears there, with the steps. Select the version number to check at any time. To check, it reads the version number from this repository on GitHub. It sends nothing about you or your sites.
+Copies don't update themselves. Select your account in the manager to see the version you have. When there's a newer one, a yellow **Update** button appears in the side panel, with the steps. To check at any time, select **Check for updates** there. Uplight reads the version number from this repository on GitHub. It sends nothing about you or your sites.
 
 Your settings and history are in the database, so an update doesn't touch them. New tables and columns are added for you. To keep a copy first, use **Download everything** on the **Data** tab.
 
