@@ -8,7 +8,7 @@ It runs as a single Cloudflare Worker with a D1 database and fits in Cloudflare'
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/Chupp-Development-Works/uplight-open-status)
 
-![A status page with its services in folders](docs/status.png)
+![Demo: the status page, switching themes, dragging a site into a folder, and posting an incident that visitors see](docs/demo.gif)
 
 ## Contents
 
@@ -245,6 +245,8 @@ Visitors can close a folder and still see its status and bars. It stays closed f
 On the **Data** tab you can remove days of history for one site or all of them, along with their incidents. Those days stay on the status page as empty outlines marked "data removed" and stop counting toward uptime. A status page is only useful if people can trust it, so there's no setting to hide that mark.
 
 ## What visitors see
+
+![A status page with its services in folders](docs/status.png)
 
 - The page updates itself every 30 seconds, without reloading.
 - Pointing at a day, or tapping it on a phone, shows the date, the uptime and what went wrong. Selecting it opens a page for that day, such as `/day/2026-12-26`. Selecting a service there shows only that one, at `/day/2026-12-26/website`. You can link to either.
